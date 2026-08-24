@@ -1,0 +1,7 @@
+# 這是 Neovim 外掛，跑在 Linux / macOS：一律 LF。
+# （Windows 的 core.autocrlf 會把 .sh 換成 CRLF，bash 直接壞掉）
+* text=auto eol=lf
+*.sh text eol=lf
+*.lua text eol=lf
+*.txt text eol=lf
+*.md text eol=lf

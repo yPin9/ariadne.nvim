@@ -1,0 +1,39 @@
+# Changelog
+
+格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，
+版號依 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
+
+## [Unreleased]
+
+## [0.1.0] - 2026-08-24
+
+第一版。六個外掛從 Learning-with-Claude 的 `dev_tools/nvim_plugins/` 獨立出來成為本專案。
+
+### 新增
+
+- **readtrail** — 讀碼軌跡外化：標點＋註記＋tag、順序可搬、extmark 讓行號跟著檔案編輯飄、
+  per-project JSON 持久化（原子寫入）、灌 quickfix、匯出帶程式碼片段的 markdown 讀碼筆記。
+- **callchain** — LSP call hierarchy 遞迴展開成側欄樹：跳到真正的呼叫點、`<Tab>` 懶展開、
+  遞迴偵測與節點上限、方向反轉、整棵樹或單一條鏈灌 quickfix、匯出 markdown。
+  LSP 請求層抽成可注入的 provider。
+- **hexpeek** — 分頁 hex 檢視（對齊 `hexdump -C` 排版）、winbar 即時 offset、
+  游標位元組多型別解讀（u8/bits/u16/u32/u64/f32/f64＋字串，含大小端）、
+  支援 `??` 萬用的 signature 搜尋（分塊掃描，跨區塊邊界安全）、
+  自行解析 ELF header 與 20＋ 種檔案 magic、帶 `.bak` 備份的 `:HexPatch`。
+- **binlens** — 在 nvim 內驅動 readelf/objdump/nm/strings：符號表可過濾、
+  反組譯可「跟著 call 走」與退回、xrefs、strings 帶 offset 與虛擬位址、
+  section 表與 ELF header、虛擬位址↔檔案 offset 換算（接 hexpeek）。
+  strip 過的檔案自動退回 `.dynsym`，並改用位址範圍反組譯；動態符號的版本後綴正規化。
+- **cheatsheet** — 浮動視窗速查表與關鍵字過濾，內建七份：
+  `nvim-reading` / `gdb` / `binutils` / `radare2` / `tags` / `x86-64` / `myplugins`；
+  可指向自己的 markdown 資料夾，同名覆蓋內建。
+- **keyhint** — which-key 風格前綴提示（`<leader>` `g` `]` `[` `z`）、
+  `g?` 情境說明（讀真實 buffer-local 鍵位的 desc）、
+  `<leader>?` 可搜尋可執行的指令面板（含速查表裡的終端指令，Enter 丟進 `:terminal`
+  命令列不偷跑）。一份登錄表同時餵提示與實際鍵位；只綁沒人用的鍵，
+  被既有鍵位擋掉時提示會改成顯示實際行為。
+- **ariadne** — 一次設定六個外掛的入口（`require("ariadne").setup{}`），可個別停用。
+- vimdoc 說明（`:help ariadne`）、Makefile、實機 demo 腳本、380 個斷言的 headless 測試。
+
+[Unreleased]: https://example.com/compare/v0.1.0...HEAD
+[0.1.0]: https://example.com/releases/v0.1.0

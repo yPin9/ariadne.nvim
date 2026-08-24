@@ -1,0 +1,149 @@
+-- readtrail.nvim 的 headless 測試
+local T = require("helpers")
+T.start("readtrail")
+
+local proj = T.tmp_project("readtrail")
+T.write_file(vim.fs.joinpath(proj, "src/main.c"), {
+  "#include <stdio.h>",
+  "",
+  "static int parse_header(const char *buf) {",
+  "  return buf[0];",
+  "}",
+  "",
+  "int main(void) {",
+  "  return parse_header(\"x\");",
+  "}",
+})
+T.write_file(vim.fs.joinpath(proj, "src/util.c"), {
+  "void helper(void) {",
+  "  /* nothing */",
+  "}",
+})
+
+vim.cmd.cd(proj)
+
+local rt = require("readtrail").setup({ auto_save = true })
+rt.reload()
+T.eq(rt.state().root, vim.fs.normalize(proj), "root 認到 .git 所在目錄")
+T.eq(#rt.list(), 0, "全新專案軌跡是空的")
+
+---------------------------------------------------------------- add
+
+vim.cmd.edit(vim.fs.joinpath(proj, "src/main.c"))
+vim.api.nvim_win_set_cursor(0, { 3, 0 })
+local i1 = rt.add({ note = "解析入口", tag = "entry" })
+T.eq(i1, 1, "第一個點索引是 1")
+
+local e1 = rt.list()[1]
+T.eq(e1.file, "src/main.c", "檔名存成相對於 root 的路徑")
+T.eq(e1.lnum, 3, "行號來自游標")
+T.eq(e1.text, "static int parse_header(const char *buf) {", "行內容一併存下")
+T.eq(e1.tag, "entry", "tag 有帶到")
+
+vim.api.nvim_win_set_cursor(0, { 8, 2 })
+rt.add({ note = "呼叫點" })
+T.eq(rt.list()[2].tag, "mark", "沒給 tag 時用 default_tag")
+T.eq(rt.list()[2].col, 3, "col 存 1-based")
+
+-- 不開 buffer，直接用參數記（程式化用法）
+rt.add({ file = vim.fs.joinpath(proj, "src/util.c"), lnum = 2, note = "之後再看" })
+T.eq(#rt.list(), 3, "三個點")
+T.eq(rt.list()[3].text, "/* nothing */", "沒開 buffer 時從磁碟撈那一行（前後空白 trim 掉）")
+
+---------------------------------------------------------------- 持久化
+
+local reloaded = require("readtrail.store").load(rt.state().root)
+T.eq(#reloaded.entries, 3, "寫檔後重新讀回來還是三個點")
+T.eq(reloaded.entries[1].note, "解析入口", "註記有寫進 JSON")
+
+---------------------------------------------------------------- 編修
+
+T.eq(rt.move(1, 1), 2, "move 回傳新位置")
+T.eq(rt.list()[1].note, "呼叫點", "順序真的換了")
+rt.move(2, -1) -- 換回來
+T.eq(rt.list()[1].note, "解析入口", "換回原順序")
+
+rt.set_note(2, "改過的註記")
+T.eq(rt.list()[2].note, "改過的註記", "set_note 生效")
+T.ok(rt.remove(3), "remove 回傳 true")
+T.eq(#rt.list(), 2, "刪掉一個剩兩個")
+T.ok(not rt.remove(99), "刪不存在的索引回傳 false")
+
+---------------------------------------------------------------- extmark / sign / sync
+
+vim.cmd.edit(vim.fs.joinpath(proj, "src/main.c"))
+rt.refresh(0)
+local marks = vim.api.nvim_buf_get_extmarks(0, rt.ns, 0, -1, { details = true })
+T.eq(#marks, 2, "main.c 上放了兩個 extmark")
+T.eq(marks[1][2], 2, "第一個 extmark 落在第 3 行（0-based 2）")
+T.match(marks[1][4].sign_text, "1", "sign 顯示序號")
+
+-- 在標記行之前插兩行後存檔 → extmark 跟著飄 → BufWritePost autocmd 把新行號寫回 entry
+vim.api.nvim_buf_set_lines(0, 0, 0, false, { "/* new */", "/* lines */" })
+vim.cmd.write()
+T.eq(rt.list()[1].lnum, 5, "存檔後軌跡點行號自動修正 3 -> 5（BufWritePost autocmd）")
+T.ok(not rt.sync(0), "已同步過的 buffer 再 sync 不會標髒")
+
+---------------------------------------------------------------- quickfix
+
+local n = rt.to_quickfix(false)
+T.eq(n, 2, "quickfix 灌了兩筆")
+local qf = vim.fn.getqflist()
+T.eq(#qf, 2, "getqflist 拿得到")
+T.match(vim.fn.getqflist({ title = 1 }).title, "readtrail", "quickfix title 標了來源")
+T.match(qf[1].text, "%[entry%] 解析入口", "quickfix 文字帶 tag 與註記")
+
+---------------------------------------------------------------- UI 渲染
+
+local lines = require("readtrail.ui").lines()
+T.eq(#lines, 2, "清單兩行")
+T.match(lines[1], "%[entry%] src/main%.c:5", "清單列出 tag 與位置")
+T.match(lines[1], "— 解析入口", "清單顯示註記")
+
+---------------------------------------------------------------- 匯出 markdown
+
+local out = vim.fs.joinpath(proj, "notes.md")
+local path = require("readtrail.export").write(out)
+T.eq(path, out, "export.write 回傳寫出的路徑")
+local md = T.read_file(out)
+T.match(md, "^# 讀碼軌跡：", "有標題")
+T.match(md, "| 1 | entry | `src/main%.c:5` | 解析入口 |", "總表列出第一筆")
+T.match(md, "## 1%. %[entry%] `src/main%.c:5`", "逐點段落")
+T.match(md, "```c", "程式碼區塊用副檔名推出 c")
+T.match(md, ">%s+5 | static int parse_header", "目標行有 > 標記且帶行號")
+T.match(md, "%s+3 | ", "帶上下文行")
+
+---------------------------------------------------------------- 使用者命令
+
+T.ok(vim.fn.exists(":ReadtrailAdd") == 2, "plugin/ 有被載入，命令存在")
+vim.cmd.edit(vim.fs.joinpath(proj, "src/main.c"))
+vim.api.nvim_win_set_cursor(0, { 1, 0 })
+vim.cmd("ReadtrailAdd +todo 這裡之後要回來看")
+local last = rt.list()[#rt.list()]
+T.eq(last.tag, "todo", ":ReadtrailAdd 的 +tag 前綴有解析")
+T.eq(last.note, "這裡之後要回來看", "剩下的字當註記")
+
+vim.cmd("ReadtrailNote 換一個註記")
+T.eq(rt.list()[#rt.list()].note, "換一個註記", ":ReadtrailNote 改到游標所在的點")
+
+---------------------------------------------------------------- 浮動視窗
+
+local ui = require("readtrail.ui")
+local win = ui.open()
+T.ok(vim.api.nvim_win_is_valid(win), "清單視窗開起來了")
+T.eq(vim.api.nvim_win_get_config(win).relative, "editor", "是浮動視窗")
+T.eq(#vim.api.nvim_buf_get_lines(ui.buf, 0, -1, false), #rt.list(), "視窗行數 = 軌跡點數")
+local maps = {}
+for _, m in ipairs(vim.api.nvim_buf_get_keymap(ui.buf, "n")) do maps[m.lhs] = true end
+T.ok(maps["<CR>"] and maps["dd"] and maps["q"] and maps["J"], "buffer-local 鍵位都掛上了")
+ui.close()
+T.ok(ui.win == nil and not vim.api.nvim_win_is_valid(win), "關得掉")
+
+---------------------------------------------------------------- 清空
+
+rt.clear()
+T.eq(#rt.list(), 0, "clear 清空")
+T.eq(#require("readtrail.store").load(rt.state().root).entries, 0, "清空有寫進檔案")
+
+vim.fn.delete(proj, "rf")
+T.finish()

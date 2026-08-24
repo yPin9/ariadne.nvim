@@ -1,0 +1,483 @@
+*ariadne.txt*  讀懂陌生 codebase 與 binary 的六個外掛           *ariadne*
+
+                        __ _ _____  __ _ __| |_ __   ___
+                       / _` | '__\ \/ _` / _` | '_ \ / _ \
+                      | (_| | |   | | (_| | (_| | | | |  __/
+                       \__,_|_|   |_|\__,_|\__,_|_| |_|\___|
+
+      阿里阿德涅給了忒修斯一團線，讓他從迷宮裡走得出來。
+
+==============================================================================
+目錄                                                          *ariadne-toc*
+
+    1. 這是什麼 .............................. |ariadne-intro|
+    2. 安裝與設定 ............................ |ariadne-setup|
+    3. readtrail  讀碼軌跡 ................... |ariadne-readtrail|
+    4. callchain  呼叫鏈 ..................... |ariadne-callchain|
+    5. hexpeek    hex 檢視 ................... |ariadne-hexpeek|
+    6. binlens    讀 binary .................. |ariadne-binlens|
+    7. cheatsheet 速查表 ..................... |ariadne-cheatsheet|
+    8. keyhint    鍵位提示 ................... |ariadne-keyhint|
+    9. 工作流 ................................ |ariadne-workflow|
+   10. 疑難排解 .............................. |ariadne-troubleshooting|
+
+==============================================================================
+1. 這是什麼                                                   *ariadne-intro*
+
+六個外掛，一個目的：讀懂陌生的 codebase 與 binary。
+
+    readtrail    把這次攻堅的線索鏈外化成清單，最後匯出成 markdown 筆記
+    callchain    把 LSP call hierarchy 遞迴展開成一棵可以走的樹
+    hexpeek      分頁 hex 檢視、位元組多型別解讀、signature 搜尋、patch
+    binlens      在 nvim 內驅動 readelf/objdump/nm/strings
+    cheatsheet   浮動視窗速查表（gdb / binutils / radare2 / tags / x86-64 …）
+    keyhint      提示自己跳出來，不用背鍵位與指令
+
+前兩個服務讀 source，中間兩個服務讀 binary，最後兩個服務你的記性。
+
+需求 ~
+    - Neovim 0.12+
+    - callchain 需要支援 call hierarchy 的 LSP（C/C++ 用 clangd）
+    - binlens 需要 binutils：readelf objdump nm strings
+    - 其他四個零依賴
+
+==============================================================================
+2. 安裝與設定                                                 *ariadne-setup*
+
+一個 repo、一行 spec，六個外掛一起進來。
+
+lazy.nvim: >lua
+    {
+      dir = "/path/to/ariadne.nvim",
+      config = function()
+        require("ariadne").setup({
+          keyhint = { timeoutlen = 300 },
+          readtrail = { context_lines = 4 },
+          -- disable = { "binlens" },
+        })
+      end,
+    }
+<
+手動: >lua
+    vim.opt.rtp:prepend("/path/to/ariadne.nvim")
+    require("ariadne").setup({})
+<
+六個也可以各自單獨設定，不透過 ariadne: >lua
+    require("hexpeek").setup({})
+    require("readtrail").setup({ keymaps = true })
+<
+                                                            *ariadne.setup()*
+ariadne.setup({opts})
+    {opts} 的每個 key 是外掛名字，值是那個外掛的設定表；`disable` 是不想載入的
+    清單。設定順序固定，keyhint 最後（它要偵測哪些外掛在場）。
+
+                                                           *ariadne.status()*
+ariadne.status()
+    回傳每個外掛的 loaded / setup 狀態，除錯用。
+
+鍵位策略 ~
+                                                          *ariadne-keymaps*
+鍵位統一由 keyhint 綁（`apply_keymaps = true`，預設開），所以其他五個外掛的
+`keymaps` 保持預設的 false。好處是「提示上寫的」和「按下去發生的」是同一份
+資料，不會各寫各的。不想用 keyhint 就把各外掛的 `keymaps = true` 打開。
+
+keyhint 只綁「沒有人用的」鍵；被既有鍵位擋掉時它不會硬搶，而是把提示改成顯示
+實際會發生的事。
+
+==============================================================================
+3. readtrail — 讀碼軌跡                *ariadne-readtrail* *readtrail*
+
+讀陌生 codebase 時真正累的不是看懂單一函式，是維持上下文：我剛剛為什麼跳來
+這裡、前一個關鍵點在哪、這條線走到第幾步。readtrail 把那條線外化。
+
+    - 每一筆帶註記與 tag（entry / key / todo / 隨你）
+    - 順序有意義，可以在清單裡上下搬
+    - 檔案被編輯時行號跟著飄（extmark），存檔後自動修正
+    - 匯出 markdown：總表 + 每筆註記 + 帶行號的程式碼片段
+
+命令 ~
+                                                             *:ReadtrailAdd*
+:ReadtrailAdd [+tag] [註記...]  記下游標所在位置。第一個字以 + 開頭時當 tag。
+                                例：:ReadtrailAdd +entry main 的入口
+                                                            *:ReadtrailList*
+:ReadtrailList                  開軌跡清單（浮動視窗）
+                                                            *:ReadtrailNote*
+:ReadtrailNote [文字]           改註記，不帶參數會跳輸入框
+                                                              *:ReadtrailQf*
+:ReadtrailQf                    整條軌跡灌進 quickfix
+                                                          *:ReadtrailExport*
+:ReadtrailExport [path]         匯出 markdown，預設 <專案根>/.readtrail.md
+                            *:ReadtrailNext* *:ReadtrailPrev*
+:ReadtrailNext  :ReadtrailPrev  在軌跡點之間循環跳
+                                                           *:ReadtrailClear*
+:ReadtrailClear                 清空這個專案的軌跡（需確認）
+
+清單視窗鍵位 ~
+    <CR>    跳過去（關掉清單）        o       在分割視窗開
+    dd      刪掉這一筆                r / t   改註記 / 改 tag
+    J / K   往下 / 往上搬             Q       灌進 quickfix
+    x       匯出 markdown             q <Esc> 關
+
+keyhint 綁的鍵位 ~
+    <leader>ra  記一個點          <leader>rA  記點並輸入註記
+    <leader>rl  清單              <leader>rn  改註記
+    <leader>rq  灌 quickfix       <leader>rx  匯出筆記
+    <leader>rC  清空              ]r / [r     下 / 上一個軌跡點
+
+    注意：用 ]r/[r 不是 ]t/[t——nvim 0.11 起 ]t/[t 是內建的 :tnext/:tprev。
+
+設定 ~
+>lua
+    require("readtrail").setup({
+      sign = { enable = true, hl = "DiagnosticSignInfo" },
+      virt_note = true,          -- 行尾用虛擬文字顯示註記
+      context_lines = 3,         -- 匯出時每筆帶幾行上下文
+      auto_save = true,
+      export_file = ".readtrail.md",
+      default_tag = "mark",
+      keymaps = false,
+      window = { width = 0.75, height = 0.6, border = "rounded" },
+    })
+<
+資料存哪 ~
+    stdpath("data")/readtrail/<專案名>-<hash>.json，一個專案一份（專案根 = 往上
+    找到的 .git，沒有就用 cwd）。原子寫入，中途當掉不會壞檔。
+
+==============================================================================
+4. callchain — 呼叫鏈                  *ariadne-callchain* *callchain*
+
+讀碼時真正想問的是「這個函式最後是誰觸發的」——那是一條鏈，不是一層。內建的
+|vim.lsp.buf.incoming_calls()| 只給直接 caller 然後丟進 quickfix。
+
+命令 ~
+                                                              *:CallchainIn*
+:CallchainIn [深度]         誰呼叫游標下這個函式（往上追）
+                                                             *:CallchainOut*
+:CallchainOut [深度]        這個函式呼叫了誰（往下追）
+                                                          *:CallchainToggle*
+:CallchainToggle            開關側欄
+                                                              *:CallchainQf*
+:CallchainQf                整棵樹灌進 quickfix
+                                                          *:CallchainExport*
+:CallchainExport [path]     匯出 markdown（巢狀 bullet）
+
+樹視窗鍵位 ~
+    <CR>    跳到這個節點的呼叫點      p       同上但焦點留在樹
+    <Tab>   展開 / 收合               d       反轉方向
+    Q       整棵樹 → quickfix         P       這一條鏈 → quickfix
+    y       複製整條鏈                x       匯出 markdown
+    q <Esc> 關
+
+keyhint 綁的鍵位 ~
+    <leader>ci  誰呼叫我      <leader>co  我呼叫誰
+    <leader>cI  追 5 層       <leader>cc  開關側欄
+    <leader>cq  整棵 → qf     <leader>cx  匯出
+
+樹長這樣 ~
+>
+    ▾ parse_header                       src/parse.c:10
+      · main                             src/main.c:23
+      ▾ handle_request                   src/net.c:44
+        ▾ server_loop                    src/net.c:65
+          ↺ server_loop                  src/net.c:66
+<
+右邊是「呼叫發生的那一行」，不是函式定義行；↺ 代表遞迴，停在那裡不再展開。
+
+設定 ~
+>lua
+    require("callchain").setup({
+      depth = 3,                  -- 一次展開幾層
+      max_nodes = 200,            -- 節點總數上限
+      jump_to_call_site = true,   -- false = 跳到定義而不是呼叫點
+      export_file = ".callchain.md",
+      window = { position = "right", width = 64 },
+      keymaps = false,
+    })
+<
+限制 ~
+    展開品質受 LSP 限制。clangd 追不到的東西（巨集展開後的呼叫、函式指標、
+    虛擬函式的所有實作、dlsym）callchain 也追不到。這時退回 gtags
+    （`global -rx sym`）或 binlens 的 xrefs（|:BinXrefs|）。
+
+==============================================================================
+5. hexpeek — hex 檢視                  *ariadne-hexpeek* *hexpeek*
+
+為什麼不是 `:%!xxd`：xxd 把整個檔案灌進 buffer（幾百 MB 直接卡死），轉完只是
+一堆文字，沒有 offset 概念、不能搜位元組、也沒有型別解讀。
+
+命令 ~
+                                                                  *:HexPeek*
+:HexPeek [file]         用 hex 檢視開檔（省略 = 目前 buffer 的檔案）
+                                                                  *:HexGoto*
+:HexGoto {offset}       跳到 offset（0x1f6 或 502）
+                                                                  *:HexFind*
+:HexFind {pattern}      搜尋位元組。7f 45 4c 46 / e8 ?? ?? ?? ?? / "/bin/sh"
+                                                               *:HexFindAll*
+:HexFindAll {pattern}   所有命中灌進 quickfix
+                                                                  *:HexInfo*
+:HexInfo                檔案格式資訊（ELF header 等）
+                                                               *:HexInspect*
+:HexInspect             解讀游標所在位元組
+                                                                 *:HexPatch*
+:HexPatch {offset} {bytes...}   改寫位元組，預設先備份 <file>.bak
+                                                                *:HexReload*
+:HexReload              patch 之後重新讀檔
+
+hex buffer 鍵位 ~
+    K       解讀游標位元組        gi      檔案資訊
+    go      跳到 offset           s       搜尋位元組
+    n       下一個命中            ]p [p   下 / 上一頁
+    gg G    檔頭 / 檔尾           q       關
+
+keyhint 綁的鍵位 ~
+    <leader>hh  開 hex 檢視    <leader>hg  跳 offset
+    <leader>hf  搜位元組       <leader>hi  檔案資訊
+    <leader>hk  解讀游標位元組
+
+排版對齊 `hexdump -C`，可以直接跟終端輸出對 diff: >
+    00000000  7f 45 4c 46 02 01 01 00  00 00 00 00 00 00 00 00  |.ELF............|
+<
+按 K 會列出：offset / u8 / i8 / bits / u16 / u32 / u64 / f32 / f64（含大小端）
+與從這裡開始的可列印字串。
+
+設定 ~
+>lua
+    require("hexpeek").setup({
+      page_size = 4096,        -- 一頁載入幾個位元組
+      width = 16,              -- 一行幾個位元組
+      group = 8,               -- 每幾個位元組空一格
+      auto = false,            -- true = 開二進位檔自動切 hex 檢視
+      backup_on_patch = true,
+      keymaps = true,          -- hex buffer 內的鍵位
+    })
+<
+認得的格式 ~
+    ELF（自行解析 header：class / 端序 / 型別 / 架構 / entry）、PE/MZ、Mach-O、
+    Java class、PNG / GIF / JPEG、ZIP / gzip / bzip2 / xz / 7z / RAR、PDF、
+    WebAssembly、Lua bytecode、SQLite、pcap / pcapng、squashfs、cpio、tar。
+
+==============================================================================
+6. binlens — 讀 binary                 *ariadne-binlens* *binlens*
+
+逆向的日常是 objdump / readelf / nm / strings 一直來回，外加人腦換算位址與
+offset。binlens 把這串搬進 nvim。
+
+命令 ~
+                                                                  *:BinLens*
+:BinLens [file]                 掛上一個 binary 並開符號表
+                                                               *:BinSymbols*
+:BinSymbols [過濾字串]          符號表
+                                                                *:BinDisasm*
+:BinDisasm {符號|0x位址}        反組譯
+                                              *:BinSections* *:BinHeader*
+:BinSections   :BinHeader       section 表 / ELF header
+                                                               *:BinStrings*
+:BinStrings [最小長度]          strings 灌 quickfix（帶 offset 與虛擬位址）
+                                                                 *:BinXrefs*
+:BinXrefs {符號|0x位址}         誰 call/jmp 到這裡
+                                                                   *:BinHex*
+:BinHex {符號|0x位址}           位址換算成檔案 offset 並跳進 hexpeek
+
+符號表鍵位 ~
+    <CR> 反組譯 · x 跳 hex · X xrefs · f 過濾 · y 複製名字 · q 關
+
+反組譯鍵位 ~
+    <CR> 跟著 call/jmp 走 · <BS> 退回 · x 這行的位元組 · X 誰跳到這 ·
+    s 回符號表 · q 關
+
+keyhint 綁的鍵位 ~
+    <leader>bl  掛上 binary        <leader>bs  符號表
+    <leader>bd  反組譯游標下符號   <leader>bx  它的 xrefs
+    <leader>bh  跳進 hex           <leader>be  section 表
+    <leader>bH  ELF header         <leader>bt  strings
+
+位址↔offset ~
+    從 `readelf -SW` 解析 section 表，然後
+        file_offset = addr - section.Addr + section.Off
+    NOBITS（.bss）在檔案裡沒有內容，換算會回 nil 並提示。
+
+strip 過的檔案 ~
+    - nm 說 no symbols → 自動改用 `nm -D`（.dynsym），標頭會說明
+    - 名字的版本後綴（malloc@@GLIBC_2.2.5）正規化成 malloc，版本另外顯示
+    - objdump --disassemble=<name> 對只在 .dynsym 的名字會吐空殼，
+      這時自動改用 --start-address/--stop-address 配符號大小
+
+設定 ~
+>lua
+    require("binlens").setup({
+      objdump_args = { "-C", "-M", "intel", "-w" },  -- 拿掉 -M intel 就是 AT&T
+      strings_min = 6,
+      window = { split = "botright vsplit", width = 80 },
+      tools = {   -- 交叉編譯換工具鏈
+        objdump = "aarch64-linux-gnu-objdump",
+        readelf = "aarch64-linux-gnu-readelf",
+      },
+    })
+<
+只在你自己擁有或明確授權的目標上使用。
+
+==============================================================================
+7. cheatsheet — 速查表                 *ariadne-cheatsheet* *cheatsheet*
+
+速查表是純 markdown，一行一件事，所以可以用關鍵字過濾。
+
+命令 ~
+                                                                    *:Cheat*
+:Cheat                      選單
+:Cheat {名稱}               直接開某一份（支援 Tab 補全）
+:Cheat {名稱} {關鍵字}      開並過濾
+                                                                *:CheatList*
+:CheatList                  列出全部
+                                                                *:CheatEdit*
+:CheatEdit {名稱}           編輯某一份
+                                                              *:CheatReload*
+:CheatReload                重新掃描資料夾
+
+視窗鍵位 ~
+    f 過濾 · F 清除過濾 · <Tab>/<S-Tab> 換一份 · e 編輯 · q 關
+
+內建七份 ~
+    nvim-reading   讀碼鍵位：motion / text object / jumplist / 搜尋 / buffer /
+                   quickfix / LSP / treesitter / tags / config 除錯
+    gdb            斷點 / 單步 / 看資料 / 堆疊 / 反組譯 / TUI / Python API /
+                   pwndbg 與 gef 常用
+    binutils       objdump / readelf / nm / strings / xxd / addr2line / strace
+    radare2        分析 / seek / 印 / 視覺模式 / 搜尋 / 註記 / patch / debug
+    tags           ctags / GNU Global / cscope / ripgrep，什麼時候用哪個
+    x86-64         暫存器 / 呼叫慣例 / 常見指令 / 編譯器慣用式 / 保護機制
+    myplugins      這六個外掛自己的完整介面
+
+加自己的 ~
+>lua
+    require("cheatsheet").setup({ dirs = { "~/notes/cheats" } })
+<
+資料夾裡每個 .md 就是一份，檔名是名稱，第一個 `# 標題` 是標題。同名會覆蓋內建
+那份——想改內建的 gdb 速查表，就在自己的資料夾放一個 gdb.md。
+
+==============================================================================
+8. keyhint — 鍵位提示                  *ariadne-keyhint* *keyhint*
+
+三個入口，同一份登錄表。
+
+前綴提示 ~
+按下 <leader> / g / ] / [ / z 之後停頓一下，底部彈出「接下來能按什麼」。
+打得快的時候完全不出現（vim 會直接匹配更長的鍵位），只有你猶豫時才跳。
+
+    <Esc>   取消
+    <BS>    退回上一層
+    其他    沒登錄過的鍵連同前綴原樣還給 vim，所以 gg / zz / ]] 照常運作
+
+情境說明 ~
+按 `g?`：先列這個視窗專屬的鍵（讀真實的 buffer-local keymap desc），再列前綴，
+再列通用讀碼鍵位（移動 / 跳轉與回溯 / text object / 看與查）。
+
+指令面板 ~
+按 `<leader>?`：用中文說明搜尋（空白分隔多關鍵字，全部命中才留下）。三種項目：
+
+    ▸   登錄表的動作          <CR> 直接執行
+    :   速查表裡的 nvim 命令  <CR> 直接執行（有 {參數} 佔位會先放進命令列）
+    $   速查表裡的終端指令    <CR> 放進 :terminal 的命令列讓你改參數再按 Enter
+                              （不會偷偷執行）
+
+    面板鍵位：<CR> 執行 · <C-y> 複製 · <C-n>/<C-p> 上下 · <Esc> 關
+
+命令 ~
+                                                                  *:KeyHint*
+:KeyHint [前綴]             手動彈出提示（預設 <leader>）
+                                                                  *:KeyHelp*
+:KeyHelp                    同 g?
+                                                               *:KeyPalette*
+:KeyPalette                 同 <leader>?
+                                                                  *:KeyList*
+:KeyList                    列出所有登錄的鍵位
+
+設定 ~
+>lua
+    require("keyhint").setup({
+      builtin = true,
+      prefixes = { "<leader>", "g", "]", "[", "z" },
+      apply_keymaps = true,     -- 幫你把有 cmd/fn 的項目綁成鍵位
+      help_key = "g?",
+      timeoutlen = 300,         -- 提示延遲；nil = 不動你的設定
+      border = "rounded",
+      max_height = 14,
+      spec = {                  -- 你自己的項目
+        { lhs = "<leader>g", group = true, desc = "git" },
+        { lhs = "<leader>gs", desc = "看狀態", cmd = "Git" },
+        { lhs = "<leader>gb", desc = "誰改的這一行", fn = function() end },
+        { lhs = "<leader>gd", desc = "只顯示不綁", keys = "<leader>gd" },
+      },
+    })
+<
+entry 欄位 ~
+    lhs         鍵位，用 <leader>ra 這種寫法
+    desc        中文說明（提示與面板顯示的就是這個）
+    group       true = 這是前綴群組不是動作
+    cmd         要執行的 ex 命令（不含冒號）
+    fn          要執行的 lua 函式
+    keys        要送出的按鍵（預設 doc_only）
+    doc_only    只顯示不綁鍵
+    cond        function() -> boolean，false 就整條不出現
+    mode        "n"（預設）/ "x" / { "n", "x" }
+
+同一個 lhs 重複註冊是覆蓋，所以要改內建的說明或行為，在 spec 裡寫同一個 lhs。
+
+它怎麼不打擾你 ~
+    - 打字快不出現：前綴鍵是一般 mapping，vim 優先匹配更長的鍵位
+    - 按錯不吃按鍵：沒登錄的鍵連同前綴用 noremap 送回去
+    - 不搶你的鍵：已經有 mapping 的 lhs 一律跳過
+    - 提示不騙人：被擋掉時提示改成顯示實際會發生的事，從提示選它也執行那個
+    - 執行時尊重既有 mapping：keys 類型會先查 maparg，有人綁過就呼叫那個
+
+==============================================================================
+9. 工作流                                                  *ariadne-workflow*
+
+讀 source ~
+>
+    telescope 找到入口
+      → gd / gr 跳定義與 reference
+      → :CallchainIn 3        誰最後觸發了這個函式
+      → <CR> 跟著鏈跳，看懂一層就 :ReadtrailAdd +key 記一筆
+      → :ReadtrailExport      產出帶程式碼片段的讀碼筆記
+<
+讀 binary ~
+>
+    :BinLens ./prog           掛上 binary，開符號表
+      → f 過濾找到目標函式
+      → <CR> 反組譯，<CR> 再跟著 call 往下走，<BS> 退回
+      → X 看誰呼叫它（xrefs）
+      → x 跳進 hexpeek 看那幾個 byte
+      → :HexFind e8 ?? ?? ?? ??   掃 signature
+      → :HexPatch 0x1f6 90 90     改掉判斷（自動備份 .bak）
+<
+兩條流水線的結果都會灌進 quickfix，用 ]q / [q 走完。
+
+==============================================================================
+10. 疑難排解                                        *ariadne-troubleshooting*
+
+提示沒跳出來 ~
+    - `timeoutlen` 太長？setup 時給 `keyhint = { timeoutlen = 300 }`
+    - 那個前綴底下沒有任何登錄項目時不會綁（:KeyList 看有什麼）
+    - `:verbose map <leader>` 看那個鍵是不是被別人綁走了
+
+提示寫的和實際行為不一樣 ~
+    不會發生：被既有鍵位擋掉時提示會標「← 這個鍵已經是…」。真的看到不一致，
+    多半是那個外掛自己的 `keymaps = true` 也開著（見 |ariadne-keymaps|）。
+
+callchain 展不開 ~
+    - `:LspInfo` 看 clangd 掛上沒
+    - C/C++ 要有 compile_commands.json，否則跨檔案 caller 找不到
+    - 真的追不到就用 |:BinXrefs| 或 gtags
+
+binlens 說工具不在 ~
+    apt install binutils（或用 `tools = {...}` 指到你的工具鏈）
+
+hexpeek 開很慢 ~
+    不會——它只讀你在看的那一頁（`page_size`，預設 4096 bytes）。慢的話是
+    `:HexFindAll` 在掃全檔，那本來就要掃。
+
+速查表沒東西 ~
+    `:CheatReload` 重新掃；自己的資料夾路徑要在 `dirs` 裡（支援 ~ 展開）。
+
+==============================================================================
+vim:tw=78:ts=8:noet:ft=help:norl:

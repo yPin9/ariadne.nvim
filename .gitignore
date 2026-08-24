@@ -1,0 +1,11 @@
+# nvim 產生的
+doc/tags
+
+# 外掛自己會產生的（如果你在這個 repo 裡試用）
+.readtrail.md
+.callchain.md
+*.bak
+
+# 編輯器 / 系統
+*.swp
+.DS_Store

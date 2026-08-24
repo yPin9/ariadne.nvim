@@ -1,0 +1,104 @@
+-- ariadne.nvim 的整合範例
+--
+-- 把這段接進你的 lazy.nvim spec，或直接當成獨立的一份 config 讀。
+-- 路徑改成你 clone 的位置。
+--
+-- 鍵位策略：全部交給 keyhint 綁，所以其他外掛的 keymaps 都是 false。
+-- 好處是「按 <leader> 跳出來的提示」和「實際按下去的行為」是同一份資料。
+
+return {
+  {
+    dir = vim.fn.expand("~/ariadne.nvim"),   -- 改成你的路徑
+    -- 想從 GitHub 裝就換成 "你的帳號/ariadne.nvim"
+
+    config = function()
+      require("ariadne").setup({
+
+        ---------------------------------------------------------------- 讀 source
+
+        readtrail = {
+          keymaps = false,          -- 鍵位交給 keyhint
+          context_lines = 4,        -- 匯出時每筆帶幾行上下文
+          export_file = ".readtrail.md",
+          -- 記得把 .readtrail.md 加進 .gitignore
+          -- （或不加，當成可以 commit 的讀碼筆記）
+        },
+
+        callchain = {
+          keymaps = false,
+          depth = 3,                -- 一次展開三層；追深的用 :CallchainIn 5
+          max_nodes = 200,
+          window = { position = "right", width = 70 },
+        },
+
+        ---------------------------------------------------------------- 讀 binary
+
+        hexpeek = {
+          page_size = 4096,
+          width = 16,
+          auto = false,             -- true = 打開二進位檔自動切 hex 檢視
+          backup_on_patch = true,   -- patch 前先存 .bak（強烈建議留著）
+        },
+
+        binlens = {
+          objdump_args = { "-C", "-M", "intel", "-w" },   -- 拿掉 -M intel 就是 AT&T
+          strings_min = 6,
+          window = { split = "botright vsplit", width = 80 },
+          -- 交叉編譯的目標換工具鏈：
+          -- tools = {
+          --   objdump = "aarch64-linux-gnu-objdump",
+          --   readelf = "aarch64-linux-gnu-readelf",
+          --   nm = "aarch64-linux-gnu-nm",
+          -- },
+        },
+
+        ---------------------------------------------------------------- 不用背
+
+        cheatsheet = {
+          keymaps = false,          -- <leader>k 由 keyhint 綁
+          dirs = { "~/notes/cheats" },   -- 你自己的速查表（同名會蓋掉內建那份）
+        },
+
+        keyhint = {
+          timeoutlen = 300,         -- 停頓多久跳提示（會設 vim.o.timeoutlen）
+          prefixes = { "<leader>", "g", "]", "[", "z" },
+          apply_keymaps = true,     -- 幫你把登錄表裡的動作綁成真的鍵位
+          help_key = "g?",          -- 任何視窗按 g? = 這個視窗能按什麼
+
+          -- 你自己的東西丟這裡，就會一起出現在提示與指令面板
+          spec = {
+            { lhs = "<leader>g", group = true, desc = "git" },
+            { lhs = "<leader>gs", desc = "看 git 狀態", cmd = "Git" },
+            { lhs = "<leader>gb", desc = "誰改的這一行", cmd = "Git blame" },
+            -- 只想顯示、不要它幫你綁的，用 keys：
+            { lhs = "<leader>e", desc = "檔案樹", keys = "<leader>e" },
+          },
+        },
+
+        -- 不想載的：
+        -- disable = { "binlens" },
+      })
+    end,
+  },
+}
+
+-- ─────────────────────────────────────────────────────────────────
+-- 設定完之後，你不用背任何東西：
+--
+--   按 <leader> 停一下   → 底部彈出「接下來能按什麼」，再按一鍵繼續鑽
+--   在任何視窗按 g?      → 「這個視窗現在能按什麼」（含這個 buffer 專屬的鍵）
+--   按 <leader>?         → 指令面板，用中文搜尋，Enter 直接執行
+--                          （gdb / objdump / r2 那些終端指令也在裡面，
+--                            Enter 丟進 :terminal 的命令列讓你改參數，不會偷跑）
+--   :help ariadne        → 完整說明
+--
+-- keyhint 幫你綁好的鍵（節錄，完整清單按 :KeyList）：
+--   <leader>ra / rl / rx    記一個點 / 軌跡清單 / 匯出讀碼筆記
+--   <leader>ci / co / cc    誰呼叫我 / 我呼叫誰 / 開關呼叫鏈側欄
+--   <leader>bl / bd / bx    掛上 binary / 反組譯游標下的符號 / 它的 xrefs
+--   <leader>hh / hg / hf    hex 檢視 / 跳 offset / 搜尋位元組
+--   ]r / [r                 上下一個軌跡點（]t/[t 是 nvim 內建的 :tnext/:tprev）
+--
+-- 這些你的 config 可能已經有了，重複設定沒關係（keyhint 不會蓋掉既有的鍵）：
+--   vim.keymap.set("n", "]q", "<cmd>cnext<cr>zz")
+--   vim.keymap.set("n", "[q", "<cmd>cprev<cr>zz")
