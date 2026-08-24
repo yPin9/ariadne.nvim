@@ -106,8 +106,10 @@ M.spec = {
 
   { lhs = "<leader>?", desc = "指令面板：這裡能做什麼（可搜尋、可執行）",
     fn = function() require("keyhint.palette").open() end },
-  { lhs = "<leader>k", desc = "速查表（gdb / binutils / r2 / x86-64 …）",
+  { lhs = "<leader>k", desc = "速查表（gdb / binutils / r2 / tags …）",
     cmd = "Cheat", cond = has("cheatsheet") },
+  { lhs = "<leader>K", desc = "常駐速查側欄（跟著情境換）",
+    cmd = "CheatSide", cond = has("cheatsheet") },
 
   ---------------------------------------------------------------- g 前綴（只顯示，不綁鍵）
 

@@ -30,7 +30,7 @@
     callchain    把 LSP call hierarchy 遞迴展開成一棵可以走的樹
     hexpeek      分頁 hex 檢視、位元組多型別解讀、signature 搜尋、patch
     binlens      在 nvim 內驅動 readelf/objdump/nm/strings
-    cheatsheet   浮動視窗速查表（gdb / binutils / radare2 / tags / x86-64 …）
+    cheatsheet   速查表：浮動視窗，或跟著情境換的常駐側欄
     keyhint      提示自己跳出來，不用背鍵位與指令
 
 前兩個服務讀 source，中間兩個服務讀 binary，最後兩個服務你的記性。
@@ -332,11 +332,61 @@ strip 過的檔案 ~
 :CheatEdit {名稱}           編輯某一份
                                                               *:CheatReload*
 :CheatReload                重新掃描資料夾
+                                                                *:CheatSide*
+:CheatSide                  常駐側欄，內容跟著情境換（再一次關掉）
+:CheatSide {名稱}           側欄釘住某一份
+                                                           *:CheatSideClose*
+:CheatSideClose             關掉側欄
 
-視窗鍵位 ~
+浮動視窗鍵位 ~
     f 過濾 · F 清除過濾 · <Tab>/<S-Tab> 換一份 · e 編輯 · q 關
 
-內建七份 ~
+常駐側欄 ~                                            *cheatsheet-side*
+
+浮動視窗解決的是「查得到」，但按 q 就沒了。側欄一直掛在旁邊，而且內容跟著
+游標所在的視窗自動換。keyhint 把它綁在 <leader>K。
+
+    一般原始碼                     nvim-reading + myplugins
+    binlens 符號表 / sections      binutils + myplugins
+    binlens 反組譯（ft=asm）       binutils + myplugins
+    hexpeek hex 檢視               binutils + myplugins
+    quickfix                       nvim-reading + myplugins
+    terminal 跑 gdb / radare2      gdb 或 radare2 + myplugins
+
+每個情境同時疊兩份：原生 nvim 或外部工具那份排前面（gd / gr / Ctrl-o /
+objdump -d 這些），這套外掛自己的排後面，中間一條分隔線。
+
+側欄鍵位 ~
+    <Tab>/<S-Tab>   換一份（會釘住，不再自動換）
+    a               回到自動跟著情境
+    f / F           過濾 / 清除過濾
+    ]] / [[         下 / 上一個章節
+    e               編輯這一份
+    q / <Esc>       關
+
+焦點在側欄裡按 a 也有效——這時它看的是「上一個視窗」的情境，不會拿側欄自己
+的 markdown buffer 當依據。
+
+側欄設定在 cheatsheet 的 side 欄位： >lua
+    require("cheatsheet").setup({
+      side = {
+        width = 60,
+        position = "right",          -- right | left
+        context = {                  -- filetype -> 疊哪幾份
+          asm = { "binutils", "myplugins" },
+          rust = { "nvim-reading", "myplugins" },
+        },
+        terminal = {                 -- 比對 buffer 名稱與 term_title，先中先贏
+          { match = "gdb", sheets = { "gdb", "myplugins" } },
+        },
+        default = { "nvim-reading", "myplugins" },
+      },
+    })
+<
+側欄有 winfixwidth，開其他分割不會被擠掉。實際寬度可能比 width 少一兩欄——
+'winwidth' 會保證目前視窗的最小寬度，終端太窄時會從側欄借。
+
+內建六份 ~
     nvim-reading   讀碼鍵位：motion / text object / jumplist / 搜尋 / buffer /
                    quickfix / LSP / treesitter / tags / config 除錯
     gdb            斷點 / 單步 / 看資料 / 堆疊 / 反組譯 / TUI / Python API /
@@ -344,7 +394,6 @@ strip 過的檔案 ~
     binutils       objdump / readelf / nm / strings / xxd / addr2line / strace
     radare2        分析 / seek / 印 / 視覺模式 / 搜尋 / 註記 / patch / debug
     tags           ctags / GNU Global / cscope / ripgrep，什麼時候用哪個
-    x86-64         暫存器 / 呼叫慣例 / 常見指令 / 編譯器慣用式 / 保護機制
     myplugins      這六個外掛自己的完整介面
 
 加自己的 ~

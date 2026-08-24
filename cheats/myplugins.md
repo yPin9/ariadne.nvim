@@ -66,10 +66,15 @@
 - `:CheatList`                       列出全部
 - `:CheatEdit <name>`                編輯某一份（改成你自己的版本）
 - `:CheatReload`                     重新掃描資料夾
-- 視窗內：`f` 過濾 · `F` 清除過濾 · `<Tab>`/`<S-Tab>` 換一份 · `e` 編輯 · `q` 關
-- 內建：`nvim-reading` `gdb` `binutils` `radare2` `tags` `x86-64` `myplugins`
+- `:CheatSide`                       常駐側欄，內容跟著情境自動換（再一次關掉）
+- `:CheatSide gdb`                   側欄釘住某一份
+- `:CheatSideClose`                  關掉側欄
+- 浮動視窗內：`f` 過濾 · `F` 清除過濾 · `<Tab>`/`<S-Tab>` 換一份 · `e` 編輯 · `q` 關
+- 側欄內：`<Tab>`/`<S-Tab>` 換一份（會釘住）· `a` 回自動 · `f` 過濾 · `F` 清除過濾 · `]]`/`[[` 跳章節 · `e` 編輯 · `q` 關
+- 側欄情境：原始碼與 quickfix -> `nvim-reading`；反組譯 / hex / 符號表 -> `binutils`；terminal 跑 gdb -> `gdb`。每個情境都再疊一份 `myplugins`
+- 內建：`nvim-reading` `gdb` `binutils` `radare2` `tags` `myplugins`
 - 加自己的：`require("cheatsheet").setup({ dirs = { "~/notes/cheats" } })`
-- 鍵位（keyhint 綁的）：`<leader>k` 開速查表選單
+- 鍵位（keyhint 綁的）：`<leader>k` 開速查表選單 · `<leader>K` 開關常駐側欄
 
 ## keyhint — 不用背，提示自己跳出來
 

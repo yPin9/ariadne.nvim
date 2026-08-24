@@ -55,8 +55,18 @@ return {
         ---------------------------------------------------------------- 不用背
 
         cheatsheet = {
-          keymaps = false,          -- <leader>k 由 keyhint 綁
+          keymaps = false,          -- <leader>k / <leader>K 由 keyhint 綁
           dirs = { "~/notes/cheats" },   -- 你自己的速查表（同名會蓋掉內建那份）
+
+          -- 常駐側欄（<leader>K）：內容跟著游標所在的視窗自動換
+          side = {
+            width = 60,
+            position = "right",
+            -- 只想改其中一兩個情境的話，寫你要改的那幾個就好
+            context = {
+              -- rust = { "nvim-reading", "myplugins" },
+            },
+          },
         },
 
         keyhint = {
@@ -97,6 +107,7 @@ return {
 --   <leader>ci / co / cc    誰呼叫我 / 我呼叫誰 / 開關呼叫鏈側欄
 --   <leader>bl / bd / bx    掛上 binary / 反組譯游標下的符號 / 它的 xrefs
 --   <leader>hh / hg / hf    hex 檢視 / 跳 offset / 搜尋位元組
+--   <leader>k / K           速查表選單 / 常駐側欄（跟著情境換）
 --   ]r / [r                 上下一個軌跡點（]t/[t 是 nvim 內建的 :tnext/:tprev）
 --
 -- 這些你的 config 可能已經有了，重複設定沒關係（keyhint 不會蓋掉既有的鍵）：

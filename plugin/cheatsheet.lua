@@ -27,6 +27,26 @@ end, {
   end,
 })
 
+-- :CheatSide         常駐側欄，內容跟著情境自動換
+-- :CheatSide gdb     釘住某一份
+cmd("CheatSide", function(o)
+  require("cheatsheet.side").toggle(vim.trim(o.args))
+end, {
+  nargs = "?",
+  desc = "常駐速查側欄（跟著情境換）",
+  complete = function(lead)
+    local out = {}
+    for _, s in ipairs(require("cheatsheet").list()) do
+      if s.name:find(lead, 1, true) == 1 then out[#out + 1] = s.name end
+    end
+    return out
+  end,
+})
+
+cmd("CheatSideClose", function()
+  require("cheatsheet.side").close()
+end, { desc = "關掉常駐速查側欄" })
+
 cmd("CheatList", function()
   local lines = {}
   for _, s in ipairs(require("cheatsheet").list()) do

@@ -342,6 +342,20 @@ if want("cheatsheet") then
 
   out("")
   frame(":Cheat gdb watch", cs.filter(cs.lines("gdb"), "watch"))
+
+  -- 常駐側欄：內容跟著游標所在的視窗換
+  local side = require("cheatsheet.side")
+  for _, ft in ipairs({ "c", "asm" }) do
+    vim.cmd("enew")
+    vim.bo.filetype = ft
+    side.open()
+    side.refresh(true)
+    out("")
+    frame(string.format(":CheatSide（游標在 ft=%s 的視窗）", ft),
+      vim.list_slice(buflines(side.buf), 1, 16),
+      "顯示 " .. table.concat(side.current, " + ") .. " · <Tab> 換一份 · a 回自動 · q 關")
+    side.close()
+  end
 end
 
 out("")

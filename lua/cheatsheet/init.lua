@@ -2,7 +2,7 @@
 --
 -- 讀碼／逆向時卡住的常常不是觀念，是「那個指令怎麼打」。
 -- 這個 plugin 把速查表放在浮動視窗裡（純 markdown，隨你改），
--- 內建 nvim 讀碼鍵位、gdb、binutils、radare2、tags、x86-64 幾份，
+-- 內建 nvim 讀碼鍵位、gdb、binutils、radare2、tags 幾份，
 -- 也可以指向你自己的筆記資料夾。
 local M = {}
 
@@ -10,7 +10,30 @@ M.config = {
   dirs = {},              -- 額外的 markdown 速查表資料夾（你自己的筆記）
   builtin = true,         -- 是否載入內建的幾份
   window = { width = 0.8, height = 0.8, border = "rounded" },
-  keymaps = false,        -- true = 綁 <leader>? 開清單
+  keymaps = false,        -- true = 綁 <leader>? 開清單、<leader>K 開側欄
+
+  --- 常駐側欄（:CheatSide）：內容跟著游標所在的視窗自動換
+  side = {
+    width = 60,
+    position = "right",       -- right | left
+    --- filetype -> 疊哪幾份（原生／外部工具那份排前面，這套外掛自己的排後面）
+    context = {
+      asm = { "binutils", "myplugins" },        -- binlens 反組譯
+      binlens = { "binutils", "myplugins" },    -- 符號表 / sections / header
+      hexpeek = { "binutils", "myplugins" },
+      readtrail = { "nvim-reading", "myplugins" },
+      callchain = { "nvim-reading", "myplugins" },
+      qf = { "nvim-reading", "myplugins" },
+      help = { "nvim-reading" },
+    },
+    --- terminal buffer：比對名稱與 term_title（依序，先中先贏）
+    terminal = {
+      { match = "gdb", sheets = { "gdb", "myplugins" } },
+      { match = "radare", sheets = { "radare2", "myplugins" } },
+      { match = "r2", sheets = { "radare2", "myplugins" } },
+    },
+    default = { "nvim-reading", "myplugins" },
+  },
 }
 
 --- name -> { name, title, path }
@@ -111,6 +134,11 @@ function M.open(name, pattern)
   return require("cheatsheet.ui").open(name, pattern)
 end
 
+--- 常駐側欄：不給名字就跟著情境自動換
+function M.side(name)
+  return require("cheatsheet.side").toggle(name)
+end
+
 function M.pick()
   local sheets = M.list()
   if #sheets == 0 then
@@ -129,6 +157,8 @@ function M.setup(opts)
   M.reload()
   if M.config.keymaps then
     vim.keymap.set("n", "<leader>?", M.pick, { desc = "cheatsheet: 選一份速查表" })
+    vim.keymap.set("n", "<leader>K", function() M.side() end,
+      { desc = "cheatsheet: 常駐速查側欄（跟著情境換）" })
   end
   return M
 end

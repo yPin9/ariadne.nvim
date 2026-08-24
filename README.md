@@ -1,7 +1,7 @@
 # ariadne.nvim
 
 Six Lua plugins for reading unfamiliar codebases and binaries in Neovim.
-Pure Lua, no external Lua dependencies, 380 assertions running headless on real Neovim.
+Pure Lua, no external Lua dependencies, 420 assertions running headless on real Neovim.
 
 | Plugin | What it does |
 |---|---|
@@ -9,7 +9,7 @@ Pure Lua, no external Lua dependencies, 380 assertions running headless on real 
 | [callchain](./docs/callchain.md) | Expand LSP call hierarchy into a navigable tree; jump along calls, export, send to quickfix |
 | [hexpeek](./docs/hexpeek.md) | Paged hex view, multi-type byte inspection, `??` wildcard signature search, backed-up patching |
 | [binlens](./docs/binlens.md) | Drive `readelf` / `objdump` / `nm` / `strings` from inside Neovim: symbols, disassembly, xrefs, address↔offset |
-| [cheatsheet](./docs/cheatsheet.md) | Floating cheatsheets with filtering; 7 built in (nvim / gdb / binutils / radare2 / tags / x86-64 / this suite) |
+| [cheatsheet](./docs/cheatsheet.md) | Floating cheatsheets with filtering, plus a docked sidebar that follows the window you are in; 6 built in (nvim / gdb / binutils / radare2 / tags / this suite) |
 | [keyhint](./docs/keyhint.md) | which-key style prefix hints, `g?` for the current window, `<leader>?` searchable command palette |
 
 The first two are for reading source, the next two for reading binaries, the last two
@@ -95,7 +95,10 @@ gd / gr to move around
 ```
 
 **Forgot a key?** Hold `<leader>` and wait · `g?` for the current window ·
-`<leader>?` to search and run commands.
+`<leader>?` to search and run commands · `<leader>K` docks a cheatsheet sidebar
+that follows the window you are in (disassembly and hex get `binutils`, source
+and quickfix get the native nvim reading keys, a gdb terminal gets `gdb` — each
+stacked with this suite's own sheet).
 
 Both pipelines feed quickfix, so `]q` / `[q` walk the results.
 Docs are also in Neovim: `:help ariadne`, `:help readtrail`, `:help hexpeek`, …
@@ -122,7 +125,7 @@ Real Neovim, not mocks, with `XDG_DATA_HOME` pointed at a temp directory.
 
 ```
 binlens 75 · callchain 52 · cheatsheet 41 · hexpeek 77 · keyhint 85 · readtrail 50
-ALL GREEN (380 assertions)
+ALL GREEN (420 assertions)
 ```
 
 ## Notes

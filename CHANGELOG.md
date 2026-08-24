@@ -5,6 +5,23 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **cheatsheet 常駐側欄**（`:CheatSide`、`<leader>K`）——浮動視窗按 `q` 就沒了，
+  側欄則一直掛在旁邊，而且**內容跟著游標所在的視窗自動換**：
+  反組譯與 hex 檢視顯示 `binutils`、原始碼與 quickfix 顯示 `nvim-reading`、
+  terminal 跑 gdb / r2 就顯示對應那份。每個情境同時疊兩份
+  （原生或外部工具那份在前，`myplugins` 在後）。
+  側欄內 `<Tab>` 換一份會釘住、`a` 回自動、`f` 過濾、`]]` / `[[` 跳章節。
+  對應設定在 `cheatsheet.config.side`（`width` / `position` / `context` /
+  `terminal` / `default`）。
+
+### 移除
+
+- **`x86-64` 速查表**。內建速查表從七份變六份。想留著的話，把它放進自己的資料夾即可
+  （`require("cheatsheet").setup({ dirs = { "~/notes/cheats" } })`），
+  內容可從 git 歷史取回：`git show f7d7069:cheats/x86-64.md`。
+
 ## [0.1.0] - 2026-08-24
 
 第一版。六個外掛從 Learning-with-Claude 的 `dev_tools/nvim_plugins/` 獨立出來成為本專案。
