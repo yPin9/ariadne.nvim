@@ -124,7 +124,7 @@ it cleans up after itself.
 Real Neovim, not mocks, with `XDG_DATA_HOME` pointed at a temp directory.
 
 ```
-binlens 75 · callchain 52 · cheatsheet 41 · hexpeek 77 · keyhint 85 · readtrail 50
+binlens 75 · callchain 52 · cheatsheet 81 · hexpeek 77 · keyhint 85 · readtrail 50
 ALL GREEN (420 assertions)
 ```
 

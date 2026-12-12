@@ -109,11 +109,12 @@ function M.show(tokens, cfg)
     title_pos = "left",
     footer = " <Esc> 取消 · <BS> 退回上一層 ",
     footer_pos = "right",
-    noautocmd = true,
   }
   if M.win and vim.api.nvim_win_is_valid(M.win) then
     vim.api.nvim_win_set_config(M.win, win_cfg)
   else
+    -- noautocmd 只能在開新視窗時給，nvim_win_set_config 帶了會報錯
+    win_cfg.noautocmd = true
     M.win = vim.api.nvim_open_win(M.buf, false, win_cfg)
     vim.wo[M.win].winhighlight = "Normal:NormalFloat"
   end
