@@ -32,6 +32,7 @@ end
 --- 產出 markdown 內容（回傳 lines 陣列）
 function M.build(opts)
   opts = opts or {}
+  rt.check()
   local ctx = opts.context_lines or rt.config.context_lines
   local st = rt.state()
   local name = vim.fn.fnamemodify(st.root, ":t")
@@ -53,6 +54,7 @@ function M.build(opts)
   put("|---|-----|------|------|")
   for i, e in ipairs(st.entries) do
     local note = (e.note ~= "" and e.note or e.text):gsub("|", "\\|")
+    if rt.is_stale(e) then note = "⚠ 可能已失效：" .. note end
     put(string.format("| %d | %s | `%s:%d` | %s |", i, e.tag, e.file, e.lnum, note))
   end
   put("")
@@ -68,7 +70,12 @@ function M.build(opts)
       put("")
     end
     local path = rt.abspath(e.file)
-    local rows = slice(path, math.max(1, e.lnum - ctx), e.lnum + ctx)
+    local lost = rt.is_stale(e)
+    if lost then
+      put("⚠ 這段程式碼已經變了，下面是當時記下的那一行：")
+      put("")
+    end
+    local rows = lost and {} or slice(path, math.max(1, e.lnum - ctx), e.lnum + ctx)
     if #rows > 0 then
       put("```" .. fence_of(e.file))
       for _, row in ipairs(rows) do

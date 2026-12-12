@@ -7,7 +7,7 @@ local KEYS = "<CR> 跳 · o 分割開 · dd 刪 · r 註記 · t tag · J/K 搬 
 
 local function fmt(i, e)
   local loc = string.format("%s:%d", e.file, e.lnum)
-  local line = string.format("%2d  [%s] %s", i, e.tag, loc)
+  local line = string.format("%2d  [%s] %s%s", i, e.tag, loc, rt.is_stale(e) and "  ⚠ 可能已失效" or "")
   if e.note ~= "" then
     line = line .. "  — " .. e.note
   elseif e.text ~= "" then
@@ -86,6 +86,7 @@ function M.open()
   })
   vim.wo[win].cursorline = true
   M.win, M.buf = win, buf
+  rt.check()
   render(buf)
 
   local function cur()

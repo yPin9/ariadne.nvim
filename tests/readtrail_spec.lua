@@ -139,6 +139,79 @@ T.ok(maps["<CR>"] and maps["dd"] and maps["q"] and maps["J"], "buffer-local 鍵�
 ui.close()
 T.ok(ui.win == nil and not vim.api.nvim_win_is_valid(win), "關得掉")
 
+---------------------------------------------------------------- 檔案在 nvim 外面被改過
+
+rt.clear()
+vim.cmd("silent! %bwipeout!")
+local src = vim.fs.joinpath(proj, "src/drift.c")
+local V1 = {
+  "int alpha(void) {", "  setup();", "  return 0;", "}", "",
+  "int beta(int x) {", "  check(x);", "  return 0;", "}",
+}
+T.write_file(src, V1)
+rt.add({ file = src, lnum = 6, note = "beta 入口" })
+rt.add({ file = src, lnum = 8, note = "beta 的回傳" })
+local function at() return vim.tbl_map(function(e) return rt.is_stale(e) and "stale" or e.lnum end, rt.list()) end
+
+local V2 = vim.list_extend({ "#include <new.h>", "", "int zero(void) {", "  return 0;", "}", "" }, V1)
+T.write_file(src, V2)
+rt.check()
+T.eq(at(), { 12, 14 }, "上面多了六行：兩個點都跟過去，重複的 return 0 靠前後文認對")
+
+vim.cmd.edit(src)
+T.write_file(src, V1)
+vim.cmd("silent edit!")
+T.eq(at(), { 6, 8 }, "開著的檔案重新載入時也會核對")
+local dm = vim.api.nvim_buf_get_extmarks(0, rt.ns, 0, -1, {})
+T.eq({ dm[1][2], dm[2][2] }, { 5, 7 }, "sign 畫在核對後的位置")
+vim.cmd("bwipeout!")
+
+T.write_file(src, { "int alpha(void) {", "  setup();", "  return 0;", "}", "", "", "", "", "" })
+rt.check()
+T.eq(at(), { "stale", "stale" }, "beta 整個刪掉：標失效，不會跳到 alpha 的 return 0")
+T.eq(rt.list()[2].lnum, 8, "失效時保留原本的記錄")
+T.match(require("readtrail.ui").lines()[1], "⚠ 可能已失效", "清單看得出失效")
+rt.to_quickfix(false)
+T.match(vim.fn.getqflist()[1].text, "可能已失效", "quickfix 看得出失效")
+local smd = require("readtrail.export").build()
+T.match(smd, "當時記下的那一行：\n\n```c\nint beta%(int x%) {", "匯出失效的點時放當時的程式碼，不放錯的")
+T.ok(rt.jump(1), "失效的點仍然跳得過去")
+T.match(vim.fn.execute("messages"), "程式碼已經變了", "跳過去時有警告")
+vim.cmd("bwipeout!")
+
+T.write_file(src, V1)
+rt.check()
+T.eq(at(), { 6, 8 }, "切回原本的版本就自己恢復")
+
+os.remove(src)
+rt.check()
+T.eq(at(), { "stale", "stale" }, "檔案不見了也算失效")
+T.write_file(src, V1)
+rt.check()
+
+-- 在 nvim 裡編輯：改寫那一行、還沒存檔就重畫、刪掉那一行
+vim.cmd.edit(src)
+vim.api.nvim_buf_set_lines(0, 0, 0, false, { "// 1", "// 2" })
+rt.refresh(0)
+vim.cmd("silent write")
+T.eq(at(), { 8, 10 }, "存檔前重畫過，飄掉的位置也不會被打回舊行號")
+vim.api.nvim_buf_set_text(0, 7, 0, 7, -1, { "int beta(long x) {" })
+vim.cmd("silent write")
+T.eq({ at()[1], rt.list()[1].text }, { 8, "int beta(long x) {" }, "就地改寫那一行：記錄跟著更新")
+vim.api.nvim_win_set_cursor(0, { 8, 0 })
+vim.cmd("silent normal! O// 說明")
+vim.cmd("silent write")
+T.eq(at(), { 9, 11 }, "在記號正上方插一行")
+vim.api.nvim_buf_set_lines(0, 8, 9, false, {})
+vim.cmd("silent write")
+T.eq(at(), { "stale", 10 }, "刪掉那一行：標失效，不會默默黏到下一行")
+
+-- 舊版存的點沒有前後文
+local loc = require("readtrail.locate")
+T.eq(loc.find({ lnum = 6, text = "int beta(int x) {" }, V2), 12, "舊資料：夠獨特的行仍然找得到")
+T.eq(loc.find({ lnum = 8, text = "return 0;" }, V2), nil, "舊資料：到處都有的行不亂猜")
+T.eq(loc.find({ lnum = 8, text = "return 0;" }, V1), 8, "舊資料：原地沒變就維持")
+
 ---------------------------------------------------------------- 清空
 
 rt.clear()

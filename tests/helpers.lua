@@ -50,7 +50,7 @@ function T.tmp_project(name)
   local dir = vim.fs.joinpath(vim.uv.os_tmpdir(), name .. "-" .. tostring(vim.uv.os_getpid()))
   vim.fn.delete(dir, "rf")
   vim.fn.mkdir(vim.fs.joinpath(dir, ".git"), "p")
-  return dir
+  return vim.uv.fs_realpath(dir)   -- macOS 的 /var 是 /private/var 的 symlink
 end
 
 function T.write_file(path, lines)
