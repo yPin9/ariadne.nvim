@@ -56,7 +56,7 @@ return {
 
         cheatsheet = {
           keymaps = false,          -- <leader>k / <leader>K 由 keyhint 綁
-          dirs = { "~/notes/cheats" },   -- 你自己的速查表（同名會蓋掉內建那份）
+          -- dirs = { "~/notes/cheats" },   -- 你自己的速查表（同名會蓋掉內建那份）；資料夾要先建好
 
           -- 常駐側欄（<leader>K）：內容跟著游標所在的視窗自動換
           side = {
@@ -80,15 +80,98 @@ return {
             { lhs = "<leader>g", group = true, desc = "git" },
             { lhs = "<leader>gs", desc = "看 git 狀態", cmd = "Git" },
             { lhs = "<leader>gb", desc = "誰改的這一行", cmd = "Git blame" },
+            { lhs = "<leader>e", desc = "檔案樹（停在目前這個檔）", cmd = "Neotree toggle reveal" },
+            { lhs = "<leader>a", desc = "這個檔的函式大綱", cmd = "AerialToggle!" },
             -- 只想顯示、不要它幫你綁的，用 keys：
-            { lhs = "<leader>e", desc = "檔案樹", keys = "<leader>e" },
+            -- { lhs = "<leader>x", desc = "你自己綁的東西", keys = "<leader>x" },
           },
         },
 
         -- 不想載的：
         -- disable = { "binlens" },
       })
+
+      ---------------------------------------------------------------- LSP（C/C++ 與 Python）
+      --
+      -- 跳定義、callchain、aerial 都靠它。用 nvim 內建的設定方式，不需要 nvim-lspconfig。
+      --   C/C++   clangd（apt install clangd / brew install llvm）
+      --           專案根目錄要有 compile_commands.json，不然大型專案會一堆找不到：
+      --             CMake       cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      --                         ln -s build/compile_commands.json .
+      --             Makefile    bear -- make
+      --   Python  npm install -g pyright
+      vim.lsp.config("clangd", {
+        cmd = { "clangd", "--background-index" },
+        filetypes = { "c", "cpp" },
+        root_markers = { "compile_commands.json", "compile_flags.txt", ".clangd", ".git" },
+      })
+      vim.lsp.config("pyright", {
+        cmd = { "pyright-langserver", "--stdio" },
+        filetypes = { "python" },
+        root_markers = { "pyrightconfig.json", "pyproject.toml", "setup.py", "requirements.txt", ".git" },
+        settings = { python = { analysis = { autoSearchPaths = true, useLibraryCodeForTypes = true } } },
+      })
+      -- 沒裝的就不啟用，免得每開一個檔都報錯
+      if vim.fn.executable("clangd") == 1 then vim.lsp.enable("clangd") end
+      if vim.fn.executable("pyright-langserver") == 1 then vim.lsp.enable("pyright") end
+
+      -- reference 用內建的 grr，跳回來用 Ctrl-o
+      vim.api.nvim_create_autocmd("LspAttach", {
+        callback = function(ev)
+          vim.keymap.set("n", "gd", vim.lsp.buf.definition, { buffer = ev.buf, desc = "跳到定義" })
+        end,
+      })
     end,
+  },
+
+  ------------------------------------------------------------------ 搭配的外掛：讀大型專案
+
+  -- 東西在哪？找檔案 / 全文搜尋 / 找符號。
+  -- <leader>ff fg fw fb fs 由 keyhint 綁好了，裝了就會出現。全文搜尋要有 ripgrep。
+  {
+    "nvim-telescope/telescope.nvim",
+    dependencies = { "nvim-lua/plenary.nvim" },
+    opts = {
+      defaults = { path_display = { "truncate" } },   -- 路徑太長時保留檔名那一端
+    },
+  },
+
+  -- 這個檔裡有什麼？側欄列出函式與類別，跟著游標走（<leader>a）
+  {
+    "stevearc/aerial.nvim",
+    opts = {
+      backends = { "lsp", "treesitter" },
+      layout = { default_direction = "prefer_right", min_width = 30 },
+    },
+  },
+
+  -- 我在哪個函式裡？往下捲時把函式開頭與外層 if / for 釘在頂端
+  {
+    "nvim-treesitter/nvim-treesitter-context",
+    opts = { max_lines = 4, multiline_threshold = 1 },
+  },
+  -- 上面那個要有語法解析器；nvim 只內建 C，C++ 與 Python 由這裡裝。
+  -- 需要 tree-sitter CLI（npm install -g tree-sitter-cli）與 C 編譯器。
+  {
+    "nvim-treesitter/nvim-treesitter",
+    branch = "main",
+    lazy = false,
+    build = ":TSUpdate",
+    config = function() require("nvim-treesitter").install({ "cpp", "python" }) end,
+  },
+
+  -- 專案長什麼樣？檔案樹（<leader>e）
+  {
+    "nvim-neo-tree/neo-tree.nvim",
+    branch = "v3.x",
+    dependencies = { "nvim-lua/plenary.nvim", "MunifTanjim/nui.nvim" },
+    opts = {
+      filesystem = { follow_current_file = { enabled = true } },   -- 換檔時檔案樹跟著走
+      -- 沒裝 Nerd Font 也看得清楚；有裝的話刪掉這段，再加 nvim-web-devicons
+      default_component_configs = {
+        icon = { folder_closed = "+", folder_open = "-", folder_empty = "-", default = " " },
+      },
+    },
   },
 }
 
@@ -107,6 +190,8 @@ return {
 --   <leader>ci / co / cc    誰呼叫我 / 我呼叫誰 / 開關呼叫鏈側欄
 --   <leader>bl / bd / bx    掛上 binary / 反組譯游標下的符號 / 它的 xrefs
 --   <leader>hh / hg / hf    hex 檢視 / 跳 offset / 搜尋位元組
+--   <leader>ff / fg / fs    找檔案 / 全文搜尋 / 全專案找符號（要有 telescope）
+--   <leader>e / a           檔案樹 / 函式大綱（上面 spec 裡加的）
 --   <leader>k / K           速查表選單 / 常駐側欄（跟著情境換）
 --   ]r / [r                 上下一個軌跡點（]t/[t 是 nvim 內建的 :tnext/:tprev）
 --
