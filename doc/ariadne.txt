@@ -275,6 +275,7 @@ offset。binlens 把這串搬進 nvim。
 :BinStrings [最小長度]          strings 灌 quickfix（帶 offset 與虛擬位址）
                                                                  *:BinXrefs*
 :BinXrefs {符號|0x位址}         誰 call/jmp 到這裡
+                               quickfix 裡 <CR> 或 ]q 跳到那條指令的反組譯
                                                                    *:BinHex*
 :BinHex {符號|0x位址}           位址換算成檔案 offset 並跳進 hexpeek
 

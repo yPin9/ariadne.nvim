@@ -56,6 +56,35 @@ end
 
 M.HEADER_LINES = 2
 
+--- 填滿 binlens://asm/<from>-<to>/<path>（xrefs 的 quickfix 跳過來時由 BufReadCmd 呼叫）
+function M.load_asm(buf)
+  local from, to, path = vim.api.nvim_buf_get_name(buf):match("^binlens://asm/0x(%x+)%-0x(%x+)/(.+)$")
+  if not from then return end
+  from, to = tonumber(from, 16), tonumber(to, 16)
+
+  -- 清單可能是換 binary 之前留下的：掛回它所屬的那個，<CR> / x / X 才不會查錯檔案
+  if not bl.target or vim.fn.fnamemodify(bl.target.path, ":p") ~= path then bl.attach(path) end
+
+  local lines, err = disasm.of_range(path, from, to, bl.config.objdump_args)
+  if not lines then
+    vim.notify("binlens: " .. tostring(err), vim.log.levels.ERROR)
+    lines = {}
+  end
+  local header = string.format("%s  ·  0x%x .. 0x%x  ·  <CR> 跟著 call 走 · x hex · X xrefs · q 關",
+    vim.fn.fnamemodify(path, ":t"), from, to)
+
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false,
+    vim.list_extend({ header, string.rep("─", 100) }, lines))
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].modified = false
+  vim.bo[buf].buftype = "nofile"
+  vim.bo[buf].swapfile = false
+  vim.bo[buf].bufhidden = "unload"   -- 回來時重新載入，patch 過的內容才會是新的
+  vim.bo[buf].filetype = "asm"
+  if bl.config.keymaps then M.set_keymaps(buf, "disasm") end
+end
+
 --- 游標那一行（扣掉標頭）
 function M.cursor_line(buf)
   local win = vim.fn.bufwinid(buf or vim.api.nvim_get_current_buf())

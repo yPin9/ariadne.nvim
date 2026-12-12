@@ -16,6 +16,12 @@
   對應設定在 `cheatsheet.config.side`（`width` / `position` / `context` /
   `terminal` / `default`）。
 
+### 修正
+
+- **xrefs 的 quickfix 跳得到地方了**：原本每一筆都指向 binary 的第 1 行，
+  現在 `<CR>`、`]q` 會打開呼叫者的反組譯，游標停在那條 call/jmp 上。
+- keyhint 更新提示視窗時，在 Neovim 0.11 上因 `noautocmd` 報錯。
+
 ### 移除
 
 - **`x86-64` 速查表**。內建速查表從七份變六份。想留著的話，把它放進自己的資料夾即可

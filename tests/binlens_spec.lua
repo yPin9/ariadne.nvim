@@ -195,6 +195,37 @@ local nx = bl.xrefs_qf(target.target.addr)
 T.eq(nx, #refs, "xrefs 灌 quickfix 筆數一致")
 T.match(vim.fn.getqflist({ title = 1 }).title, "binlens xrefs", "xrefs quickfix title")
 
+-- 跳轉：每一筆都要停在那條指令上，不是打開原始 binary
+local landed = 0
+for i, r in ipairs(refs) do
+  vim.cmd("silent cc " .. i)
+  if disasm.addr_of(vim.api.nvim_get_current_line()) == r.addr then landed = landed + 1 end
+end
+T.eq(landed, #refs, "每一筆 xref 都跳到對應的指令")
+T.eq(vim.bo.filetype, "asm", "跳過去的是反組譯畫面")
+
+vim.cmd("copen")
+T.match(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1], "^0x%x+  在 ", "quickfix 視窗只顯示位址與指令")
+vim.api.nvim_win_set_cursor(0, { 1, 0 })
+vim.api.nvim_feedkeys(vim.keycode("<CR>"), "xt", false)
+T.eq(disasm.addr_of(vim.api.nvim_get_current_line()), refs[1].addr, "quickfix 裡按 <CR> 也到得了")
+vim.cmd("cclose")
+
+-- 換了 binary 再回舊清單：要掛回清單所屬的那個
+vim.cmd("enew")
+bl.attach(libc)
+vim.cmd("silent cc 1")
+T.eq(bl.target.path, small, "跳回舊清單時掛回原本的 binary")
+T.eq(disasm.addr_of(vim.api.nvim_get_current_line()), refs[1].addr, "buffer 重新載入後仍停在同一條指令")
+
+-- 沒有符號可以圈範圍時，退回命中點附近的指令
+local saved = bl.target.symbols
+bl.target.symbols = {}
+bl.xrefs_qf(target.target.addr)
+vim.cmd("silent cc 1")
+T.eq(disasm.addr_of(vim.api.nvim_get_current_line()), refs[1].addr, "沒有符號也跳得到")
+bl.target.symbols = saved
+
 ---------------------------------------------------------------- section 表 / header 視窗
 
 local secbuf = bl.sections_view()

@@ -205,7 +205,10 @@ function M.strings_qf(minlen)
   return #items
 end
 
+local XREF_CONTEXT = 20      -- 沒有符號範圍可用時，命中點前面帶幾條指令
+
 --- 交叉參照：誰 call 了這個位址（掃整個 .text 的反組譯）
+--- 每筆的 range = { from, to } 是跳過去時要反組譯的範圍
 function M.xrefs(addr)
   local t = M.require_target()
   if not t then return {} end
@@ -216,29 +219,61 @@ function M.xrefs(addr)
     return {}
   end
   local out = {}
-  for _, l in ipairs(lines) do
-    local item = disasm.parse_line(l)
-    if item and item.target and item.target.addr == addr then
-      local from = symbols.by_addr(symbols.functions(t.symbols), item.addr)
-      out[#out + 1] = { addr = item.addr, text = item.text, from = from and from.name or "?" }
+  local funcs = symbols.functions(t.symbols)
+  local insns = disasm.parse(lines)
+  for i, item in ipairs(insns) do
+    if item.target and item.target.addr == addr then
+      local from = symbols.by_addr(funcs, item.addr)
+      local range
+      if from and from.size and from.size > 0 then
+        range = { from.addr, from.addr + from.size }
+      else
+        -- 起點一定要落在指令邊界上，不然 x86 會整段解錯，所以從掃過的指令裡挑
+        range = { insns[math.max(1, i - XREF_CONTEXT)].addr, item.addr + 128 }
+      end
+      out[#out + 1] = {
+        addr = item.addr, text = item.text, from = from and from.name or "?", range = range,
+      }
     end
   end
   return out
 end
 
+--- quickfix 只顯示 text：檔名是 binlens://asm/…，印出來只會把畫面塞滿
+local function qf_text(info)
+  local items = vim.fn.getqflist({ id = info.id, items = 1 }).items
+  local out = {}
+  for i = info.start_idx, info.end_idx do out[#out + 1] = items[i].text end
+  return out
+end
+
+--- 每筆指到 binlens://asm/<from>-<to>/<path>，跳過去時才反組譯（見 ui.load_asm），
+--- 再用 pattern 停在那條指令上。<CR>、]q、:cnext 走的都是 nvim 原生的 quickfix 跳轉。
 function M.xrefs_qf(addr)
   local hits = M.xrefs(addr)
   local items = {}
   for _, h in ipairs(hits) do
     items[#items + 1] = {
-      filename = M.target.path,
-      lnum = 1,
+      filename = string.format("binlens://asm/0x%x-0x%x/%s", h.range[1], h.range[2],
+        vim.fn.fnamemodify(M.target.path, ":p")),
+      pattern = string.format([[^\s*0*%x:\t]], h.addr),
       text = string.format("0x%x  在 %s：%s", h.addr, h.from, h.text),
     }
   end
-  vim.fn.setqflist({}, " ", { title = string.format("binlens xrefs 0x%x", addr), items = items })
+  vim.fn.setqflist({}, " ", {
+    title = string.format("binlens xrefs 0x%x", addr),
+    items = items,
+    quickfixtextfunc = qf_text,
+  })
   return #items
 end
+
+vim.api.nvim_create_autocmd("BufReadCmd", {
+  group = vim.api.nvim_create_augroup("binlens_asm", { clear = true }),
+  pattern = "binlens://asm/*",
+  nested = true,      -- 讓 filetype=asm 觸發得了 FileType
+  callback = function(ev) require("binlens.ui").load_asm(ev.buf) end,
+})
 
 function M.setup(opts)
   M.config = vim.tbl_deep_extend("force", M.config, opts or {})
