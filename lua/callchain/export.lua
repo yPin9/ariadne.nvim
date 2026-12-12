@@ -21,11 +21,11 @@ function M.build(root)
 
   tree.walk(root, function(n, depth)
     local t = tree.target(n)
-    local mark = n.recursive and " _(遞迴，停在這)_" or ""
+    local mark = tree.is_ref(n) and " _(不是呼叫，是引用)_" or n.recursive and " _(遞迴，停在這)_" or ""
     if n.truncated then mark = mark .. " _(超過節點上限，未展開完)_" end
     if n.error then mark = mark .. " _(錯誤：" .. n.error .. ")_" end
     put(string.format("%s- `%s` — %s:%d%s",
-      string.rep("  ", depth), n.name, vim.fn.fnamemodify(t.file, ":."), t.lnum, mark))
+      string.rep("  ", depth), tree.label(n), vim.fn.fnamemodify(t.file, ":."), t.lnum, mark))
   end)
 
   put("")

@@ -12,14 +12,19 @@ local M = {}
 M.config = {
   depth = 3,               -- 一次展開幾層
   max_nodes = 200,         -- 節點總數上限，避免打爆 LSP
+  references = true,       -- 鏈斷掉時列出非呼叫的引用（函式指標、callback 註冊）
   jump_to_call_site = true,-- 跳到呼叫點（而不是被呼叫函式的定義行）
   export_file = ".callchain.md",
   window = { position = "right", width = 64 },
-  icons = { expanded = "\u{25be}", collapsed = "\u{25b8}", leaf = "\u{b7}", recursive = "\u{21ba}" },
+  icons = { expanded = "\u{25be}", collapsed = "\u{25b8}", leaf = "\u{b7}", recursive = "\u{21ba}", ref = "\u{25c7}" },
   keymaps = false,         -- true = 套用預設 <leader>c* 鍵位
 }
 
 M.tree = nil               -- 目前這棵樹的 root
+
+local function expand_opts()
+  return { budget = { count = 0, max = M.config.max_nodes }, refs = M.config.references }
+end
 
 --- 從游標建一棵樹並開側欄。direction = "incoming" | "outgoing"
 function M.run(direction, depth)
@@ -34,7 +39,7 @@ function M.run(direction, depth)
     M.tree = root
     local ui = require("callchain.ui")
     ui.open(root)                       -- 先開視窗顯示「展開中」
-    tree.expand(root, depth, { budget = { count = 0, max = M.config.max_nodes } }, function()
+    tree.expand(root, depth, expand_opts(), function()
       vim.schedule(function() ui.render(root) end)
     end)
   end)
@@ -49,10 +54,39 @@ function M.expand_node(node, cb)
     node.expanded = not node.expanded
     return cb and cb()
   end
-  if node.recursive then return cb and cb() end
-  tree.expand(node, 1, { budget = { count = 0, max = M.config.max_nodes } }, function()
+  if node.recursive or node.ref then return cb and cb() end
+  tree.expand(node, 1, expand_opts(), function()
     vim.schedule(function() if cb then cb() end end)
   end)
+end
+
+--- 手動查某個節點的非呼叫引用（樹視窗的 r 用）。有人直接呼叫的節點不會自動查。
+function M.show_refs(node, cb)
+  if node.ref or node.recursive then return end
+  if node.direction ~= "incoming" then
+    vim.notify("callchain: 引用只在「誰呼叫」方向有意義，先按 d 換方向")
+    return
+  end
+  local function add()
+    tree.add_refs(node, { count = 0, max = M.config.max_nodes }, function(err, n)
+      vim.schedule(function()
+        if err then
+          vim.notify("callchain: 查不到引用 " .. err, vim.log.levels.WARN)
+        else
+          node.expanded = true
+          if n == 0 then vim.notify("callchain: " .. node.name .. " 沒有其他引用") end
+        end
+        if cb then cb() end
+      end)
+    end)
+  end
+  if node.refs_loaded then
+    node.expanded = true
+    return cb and cb()
+  end
+  if node.children then return add() end
+  -- 還沒展開過：先拉 caller，才分得出哪些引用其實是呼叫
+  tree.expand(node, 1, { budget = { count = 0, max = M.config.max_nodes } }, add)
 end
 
 --- 反向：incoming <-> outgoing，重跑一次
@@ -63,7 +97,7 @@ function M.flip()
   M.tree = root
   local ui = require("callchain.ui")
   ui.render(root)
-  tree.expand(root, M.config.depth, { budget = { count = 0, max = M.config.max_nodes } }, function()
+  tree.expand(root, M.config.depth, expand_opts(), function()
     vim.schedule(function() ui.render(root) end)
   end)
 end
@@ -79,7 +113,7 @@ function M.to_quickfix(root, open)
       filename = t.file,
       lnum = t.lnum,
       col = t.col,
-      text = string.rep("  ", depth) .. n.name .. (n.recursive and " (遞迴)" or ""),
+      text = string.rep("  ", depth) .. (tree.is_ref(n) and M.config.icons.ref .. " " or "") .. tree.label(n) .. (n.recursive and " (遞迴)" or ""),
     }
   end)
   vim.fn.setqflist({}, " ", { title = "callchain: " .. root.name .. " (" .. root.direction .. ")", items = items })

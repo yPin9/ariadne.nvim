@@ -9,6 +9,7 @@ M.methods = {
   prepare = "textDocument/prepareCallHierarchy",
   incoming = "callHierarchy/incomingCalls",
   outgoing = "callHierarchy/outgoingCalls",
+  references = "textDocument/references",
 }
 
 --- 預設 provider：真的打 LSP。
@@ -83,6 +84,66 @@ function M.calls(client_id, direction, item, cb)
       end
     end
     cb(nil, edges)
+  end)
+end
+
+---------------------------------------------------------------- 非呼叫的引用
+
+local opened = {}   -- "client_id uri" -> 還有幾個請求在用
+
+--- clangd 只對 didOpen 過的檔案回答 references，但鏈上的函式多半在你沒開的檔案裡。
+--- 這裡只對 server 暫時開檔（不建 nvim buffer），回傳用完要呼叫的關檔函式。
+local function ensure_open(client_id, uri)
+  local client = vim.lsp.get_client_by_id(client_id)
+  local path = uri_to_path(uri)
+  local function attached()
+    local b = vim.fn.bufnr(path)
+    return b ~= -1 and client.attached_buffers[b] ~= nil
+  end
+  if not client or attached() then return function() end end
+
+  local key = client_id .. " " .. uri
+  if not opened[key] then
+    local fd = io.open(path, "rb")
+    if not fd then return function() end end
+    local text = fd:read("*a")
+    fd:close()
+    client:notify("textDocument/didOpen", { textDocument = {
+      uri = uri, languageId = vim.filetype.match({ filename = path }) or "", version = 0, text = text,
+    } })
+  end
+  opened[key] = (opened[key] or 0) + 1
+
+  return function()
+    opened[key] = opened[key] - 1
+    if opened[key] > 0 then return end
+    opened[key] = nil
+    -- 等待期間使用者自己開了這個檔的話就不能關，不然那個 buffer 的 LSP 會壞掉
+    if not client:is_stopped() and not attached() then
+      client:notify("textDocument/didClose", { textDocument = { uri = uri } })
+    end
+  end
+end
+
+--- 所有提到這個函式的地方（不含宣告與定義）；cb(err, { { file, lnum, col }, ... })
+function M.references(client_id, item, cb)
+  local release = ensure_open(client_id, item.uri)
+  M.provider(client_id, M.methods.references, {
+    textDocument = { uri = item.uri },
+    position = (item.selectionRange or item.range).start,
+    context = { includeDeclaration = false },
+  }, function(err, result)
+    release()
+    if err then return cb(err) end
+    local out = {}
+    for _, r in ipairs(result or {}) do
+      out[#out + 1] = {
+        file = uri_to_path(r.uri),
+        lnum = r.range.start.line + 1,
+        col = r.range.start.character + 1,
+      }
+    end
+    cb(nil, out)
   end)
 end
 

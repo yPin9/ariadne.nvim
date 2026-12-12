@@ -24,7 +24,7 @@
 - `:CallchainToggle`                 開關側欄
 - `:CallchainQf`                     整棵樹灌 quickfix
 - `:CallchainExport [path]`          匯出 markdown
-- 樹視窗內：`<CR>` 跳到呼叫點 · `p` 跳但焦點留著 · `<Tab>` 展開/收合 · `d` 換方向 · `Q` 整棵→qf · `P` 這條鏈→qf · `y` 複製鏈 · `x` 匯出 · `q` 關
+- 樹視窗內：`<CR>` 跳到呼叫點 · `p` 跳但焦點留著 · `<Tab>` 展開/收合 · `r` 非呼叫的引用（函式指標，標 `◇`） · `d` 換方向 · `Q` 整棵→qf · `P` 這條鏈→qf · `y` 複製鏈 · `x` 匯出 · `q` 關
 - 鍵位（keyhint 綁的）：`<leader>ci` 誰呼叫我 · `<leader>co` 我呼叫誰 · `<leader>cI` 追 5 層 · `<leader>cc` 開關側欄 · `<leader>cq` 整棵→qf · `<leader>cx` 匯出
 - 需要 LSP（clangd 等）有支援 call hierarchy；沒有 `compile_commands.json` 就退回 gtags
 

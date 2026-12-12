@@ -18,6 +18,7 @@ end
 local function icon_for(n)
   local ic = cc.config.icons
   if n.recursive then return ic.recursive end
+  if tree.is_ref(n) then return ic.ref end
   if n.children == nil then return ic.collapsed end
   if #n.children == 0 then return ic.leaf end
   return n.expanded and ic.expanded or ic.collapsed
@@ -27,7 +28,9 @@ end
 function M.line_of(n)
   local t = tree.target(n)
   local indent = string.rep("  ", n.depth)
-  local left = string.format("%s%s %s", indent, icon_for(n), n.name)
+  local name = tree.label(n)
+  if tree.is_ref(n) and vim.fn.strchars(name) > 40 then name = vim.fn.strcharpart(name, 0, 39) .. "\u{2026}" end
+  local left = string.format("%s%s %s", indent, icon_for(n), name)
   local right = string.format("%s:%d", relpath(t.file), t.lnum)
   local pad = math.max(1, 46 - vim.fn.strdisplaywidth(left))
   return left .. string.rep(" ", pad) .. right
@@ -49,7 +52,7 @@ function M.render(root)
   local arrow = root.direction == "incoming" and "\u{2190} 誰呼叫" or "\u{2192} 呼叫誰"
   local header = {
     string.format(" %s  [%s]", root.name, arrow),
-    " <CR> 跳 · <Tab> 展開/收合 · d 換方向 · Q 整棵→qf · P 這條鏈→qf · x 匯出 · q 關",
+    " <CR> 跳 · <Tab> 展開/收合 · r 引用 · d 換方向 · Q 整棵→qf · P 這條鏈→qf · x 匯出 · q 關",
   }
   local body, nodes = M.buffer_lines(root)
 
@@ -171,6 +174,15 @@ function M.set_keymaps(buf)
       pcall(vim.api.nvim_win_set_cursor, M.win, { row, 0 })
     end)
   end, "展開 / 收合這個節點")
+  map("r", function()
+    local n = M.node_at_cursor()
+    if not n then return end
+    local row = vim.api.nvim_win_get_cursor(M.win)[1]
+    cc.show_refs(n, function()
+      M.render()
+      pcall(vim.api.nvim_win_set_cursor, M.win, { row, 0 })
+    end)
+  end, "列出非呼叫的引用（函式指標、callback 註冊）")
   map("d", function() cc.flip() end, "反轉方向（誰呼叫我 ↔ 我呼叫誰）")
   map("Q", function() cc.to_quickfix() end, "整棵樹灌進 quickfix")
   map("P", function()

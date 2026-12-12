@@ -16,6 +16,10 @@
   對應設定在 `cheatsheet.config.side`（`width` / `position` / `context` /
   `terminal` / `default`）。
 
+- **callchain 分得出呼叫與註冊**：`.read = my_read`、`set_cb(my_read)` 這類
+  函式指標 / callback 標成 `◇` 並附上那一行原始碼，不再混在 caller 裡（C/C++）
+  或完全看不到（Python）。樹視窗新增 `r` 鍵，設定新增 `references`。
+
 ### 修正
 
 - **xrefs 的 quickfix 跳得到地方了**：原本每一筆都指向 binary 的第 1 行，

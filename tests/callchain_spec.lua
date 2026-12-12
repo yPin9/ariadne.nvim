@@ -80,6 +80,7 @@ local OUTGOING = {
 local calls_made = 0
 lsp.provider = function(_, method, params, cb)
   calls_made = calls_made + 1
+  if method == lsp.methods.references then return cb("這個 server 不支援 references") end
   local name = params.item.name
   if method == lsp.methods.incoming then
     cb(nil, INCOMING[name] or {})
@@ -206,6 +207,99 @@ vim.wait(50, function() return lazy.children ~= nil end)
 T.eq(#lazy.children, 2, "expand_node 拉了一層")
 require("callchain").expand_node(lazy)
 T.ok(not lazy.expanded, "再按一次收合")
+
+---------------------------------------------------------------- 非呼叫的引用（函式指標）
+
+T.write_file(vim.fs.joinpath(proj, "src/ops.c"), {
+  "static struct file_operations ops = {",
+  "\t.read   =  my_read,",
+  "};",
+  "void direct(void) { my_read(); }",
+})
+T.write_file(vim.fs.joinpath(proj, "src/use.py"), { "from ops import my_read", "register(my_read)" })
+
+local function loc(file, line, col)
+  return { uri = vim.uri_from_fname(vim.fs.joinpath(proj, file)),
+    range = { start = { line = line - 1, character = col }, ["end"] = { line = line - 1, character = col + 7 } } }
+end
+local REFS = {
+  my_read = { loc("src/ops.c", 2, 12), loc("src/ops.c", 4, 20), loc("src/use.py", 1, 16), loc("src/use.py", 2, 9) },
+  direct = { loc("src/ops.c", 2, 12) },
+}
+local CALLERS = {
+  my_read = { { from = item("direct", "src/ops.c", 4),
+    fromRanges = { { start = { line = 3, character = 20 }, ["end"] = { line = 3, character = 27 } } } } },
+  has_caller = { { from = item("direct", "src/ops.c", 4), fromRanges = { range_at(4) } } },
+}
+local asked = {}
+lsp.provider = function(_, method, params, cb)
+  if method == lsp.methods.incoming then return cb(nil, CALLERS[params.item.name] or {}) end
+  if method == lsp.methods.references then
+    local name = params.position.line == 0 and "my_read" or "direct"
+    asked[#asked + 1] = name
+    return cb(nil, REFS[name])
+  end
+  cb(nil, {})
+end
+
+local opts = function(max) return { budget = { count = 0, max = max or 100 }, refs = true } end
+local reg = tree.node(item("my_read", "src/parse.c", 1), 1, "incoming", nil, nil)
+local reg_done = 0
+tree.expand(reg, 1, opts(), function() reg_done = reg_done + 1 end)
+T.eq(reg_done, 1, "callers 與引用都拉完才呼叫 done，而且只叫一次")
+local names = vim.tbl_map(function(c) return c.name end, reg.children)
+T.eq(names, { "direct", ".read = my_read,", "register(my_read)" },
+  "先列 caller，再列引用；直接呼叫與 import 不重複算")
+T.ok(not reg.children[1].ref and reg.children[2].ref, "引用有標 ref")
+T.eq(tree.target(reg.children[2]).lnum, 2, "引用節點跳到註冊的那一行")
+T.match(ui.buffer_lines(reg)[3], "^  \u{25c7} %.read = my_read,%s+src/ops%.c:2", "畫面用 ◇ 標引用")
+T.match(require("callchain.export").build(reg), "`%.read = my_read,` — src/ops%.c:2 _%(不是呼叫，是引用%)_",
+  "匯出時有註明是引用")
+
+asked = {}
+tree.expand(tree.node(item("my_read", "src/parse.c", 1), 1, "incoming", nil, nil), 2, opts())
+table.sort(asked)
+T.eq(asked, { "direct", "my_read" }, "鏈的盡頭（direct 沒人呼叫）也會查引用")
+
+asked = {}
+tree.expand(tree.node(item("my_read", "src/parse.c", 1), 1, "outgoing", nil, nil), 1, opts())
+tree.expand(tree.node(item("my_read", "src/parse.c", 1), 1, "incoming", nil, nil), 1, { budget = { count = 0, max = 9 } })
+T.eq(asked, {}, "往下追、或關掉 references 時不查")
+
+local small = tree.node(item("my_read", "src/parse.c", 1), 1, "incoming", nil, nil)
+tree.expand(small, 1, opts(2))
+T.eq({ #small.children, small.truncated }, { 2, true }, "引用也算在節點上限裡")
+
+-- clangd 把取位址也回報成 caller：要標成引用，但仍是可以往上追的節點
+T.write_file(vim.fs.joinpath(proj, "src/reg.c"), {
+  "static struct ops fops = { .read = my_read };",
+  "void init(void) { set_cb(my_read); }",
+  "void direct(void) { my_read(1); }",
+})
+local function edge(name, line, col)
+  local p = { line = line - 1, character = col }
+  return { from = item(name, "src/reg.c", line), fromRanges = { { start = p, ["end"] = p } } }
+end
+CALLERS.my_read, REFS.direct = { edge("fops", 1, 35), edge("init", 2, 25), edge("direct", 3, 20) }, {}
+REFS.my_read = {}
+local taken = tree.node(item("my_read", "src/parse.c", 1), 1, "incoming", nil, nil)
+tree.expand(taken, 2, opts())
+T.eq(vim.tbl_map(tree.is_ref, taken.children), { true, true, false }, "分得出註冊與真的呼叫")
+T.match(ui.buffer_lines(taken)[3], "\u{25c7} init: void init%(void%) { set_cb%(my_read%)", "顯示註冊的那一行")
+T.ok(taken.children[2].item ~= nil and taken.children[2].expanded, "註冊它的函式仍然可以往上追")
+CALLERS.my_read = { edge("direct", 3, 20) }
+REFS.my_read = { loc("src/reg.c", 3, 20), loc("src/ops.c", 2, 12), loc("src/use.py", 2, 9) }
+
+-- r：有人呼叫的中間節點不會自動查，要手動
+local manual = tree.node(item("my_read", "src/parse.c", 1), 1, "incoming", nil, nil)
+local cb_count = 0
+for _ = 1, 2 do
+  cc.show_refs(manual, function() cb_count = cb_count + 1 end)
+  vim.wait(50, function() return false end)
+end
+T.eq({ #manual.children, cb_count }, { 3, 2 }, "r 補上引用，再按一次不會重複")
+cc.expand_node(manual.children[2])
+T.eq(#manual.children[2].children, 0, "引用節點按 <Tab> 沒事")
 
 T.ok(calls_made > 0, "確實有打過 provider（" .. calls_made .. " 次）")
 

@@ -17,6 +17,7 @@ callchain 一次展開 N 層，畫成側欄樹，可以：
 - `<CR>` 跳到**真正的呼叫點**（不是被呼叫函式的定義行——追鏈時你要看的是那一行）
 - `d` 反向切換 incoming ↔ outgoing
 - `P` 把「root → 這個節點」這一條鏈灌進 quickfix
+- 分得出**真的呼叫**和**只是註冊**（`◇`）：函式指標、callback 不會讓鏈無聲無息斷掉
 - 遞迴自動偵測（`↺` 標記，不會無限展開）、節點總數上限保護
 
 ## 安裝
@@ -50,6 +51,7 @@ callchain 一次展開 N 層，畫成側欄樹，可以：
 | `<CR>` | 跳到這個節點的呼叫點 |
 | `p` | 同上但焦點留在樹上（預覽） |
 | `<Tab>` | 展開 / 收合這個節點 |
+| `r` | 列出這個節點的非呼叫引用（函式指標、callback 註冊） |
 | `d` | 反轉方向（誰呼叫我 ↔ 我呼叫誰） |
 | `Q` | 整棵樹 → quickfix |
 | `P` | 這一條鏈 → quickfix |
@@ -63,6 +65,7 @@ callchain 一次展開 N 層，畫成側欄樹，可以：
 require("callchain").setup({
   depth = 3,                  -- 一次展開幾層
   max_nodes = 200,            -- 節點總數上限（超過會標 truncated）
+  references = true,          -- 鏈斷掉時自動查非呼叫的引用；false = 只在按 r 時查
   jump_to_call_site = true,   -- false = 跳到函式定義而不是呼叫點
   export_file = ".callchain.md",
   window = { position = "right", width = 64 },
@@ -84,6 +87,30 @@ require("callchain").setup({
 
 右邊顯示的是**呼叫發生的那一行**，不是函式定義行；`↺` 是遞迴（停在這裡）。
 
+## 函式指標與 callback
+
+```c
+static struct file_operations fops = { .read = my_read };
+```
+
+沒有人直接呼叫 `my_read`，但它確實會被執行。往上追時會長這樣：
+
+```
+▾ my_read                                     file.c:3
+  · direct                                    reg.c:6
+  ◇ fops: .read = my_read,                    reg.c:3
+    ◇ boot: int boot(void) { return run(&fops… reg.c:8
+```
+
+`◇` 是「提到它，但不是呼叫」，後面附上那一行原始碼。看到 `.read = my_read`，
+下一步就是去找誰呼叫 `->read`。這一步要自己接，靜態分析沒辦法確定是哪一個。
+
+- C/C++：clangd 會把註冊也算成 caller，callchain 看原始碼把它們分出來。這種節點可以繼續往上追。
+- Python（pyright）：call hierarchy 完全不含這些地方，改用 references 補上。這種節點只能跳過去，不能再展開。
+
+自動查 references 的只有 root 和「沒有人呼叫」的節點，因為每查一個就可能要 server
+多解析一個檔案。中間的節點想查就按 `r`。
+
 ## API
 
 ```lua
@@ -104,7 +131,7 @@ tree.path_to(node)   -- root -> node 的路徑
 ## 限制
 
 - 展開品質完全受 LSP 限制。clangd 追不到的東西 callchain 也追不到：巨集展開後的呼叫、
-  函式指標、虛擬函式的所有實作、`dlsym` 之類的動態呼叫。追不到時退回 gtags
+  透過函式指標發生的呼叫（只看得到註冊的地方）、虛擬函式的所有實作、`dlsym` 之類的動態呼叫。追不到時退回 gtags
   （`global -rx sym`）或 `binlens.nvim` 的 xrefs。
 - 大型專案展開 4 層以上可能很慢（每個節點一次 LSP request）。`max_nodes` 是保護，
   但真正的解法是先縮小範圍再展開。

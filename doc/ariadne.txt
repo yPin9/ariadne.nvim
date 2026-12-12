@@ -166,7 +166,7 @@ keyhint 綁的鍵位 ~
     <Tab>   展開 / 收合               d       反轉方向
     Q       整棵樹 → quickfix         P       這一條鏈 → quickfix
     y       複製整條鏈                x       匯出 markdown
-    q <Esc> 關
+    r       列出非呼叫的引用          q <Esc> 關
 
 keyhint 綁的鍵位 ~
     <leader>ci  誰呼叫我      <leader>co  我呼叫誰
@@ -182,12 +182,15 @@ keyhint 綁的鍵位 ~
           ↺ server_loop                  src/net.c:66
 <
 右邊是「呼叫發生的那一行」，不是函式定義行；↺ 代表遞迴，停在那裡不再展開。
+◇ 代表「提到它但不是呼叫」，例如 `.read = my_read` 或 `set_cb(my_read)`，
+後面附上那一行原始碼。root 與沒有人呼叫的節點會自動查，其他節點按 r。
 
 設定 ~
 >lua
     require("callchain").setup({
       depth = 3,                  -- 一次展開幾層
       max_nodes = 200,            -- 節點總數上限
+      references = true,          -- 鏈斷掉時自動查非呼叫的引用
       jump_to_call_site = true,   -- false = 跳到定義而不是呼叫點
       export_file = ".callchain.md",
       window = { position = "right", width = 64 },
@@ -195,7 +198,7 @@ keyhint 綁的鍵位 ~
     })
 <
 限制 ~
-    展開品質受 LSP 限制。clangd 追不到的東西（巨集展開後的呼叫、函式指標、
+    展開品質受 LSP 限制。clangd 追不到的東西（巨集展開後的呼叫、透過函式指標的呼叫、
     虛擬函式的所有實作、dlsym）callchain 也追不到。這時退回 gtags
     （`global -rx sym`）或 binlens 的 xrefs（|:BinXrefs|）。
 
