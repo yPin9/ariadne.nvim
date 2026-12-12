@@ -7,6 +7,8 @@
 
 ### 新增
 
+- **互動教材** `tutorial/index.html`：瀏覽器裡的模擬 Neovim，七課，照任務實際按鍵練習。
+  單一檔案，不用安裝、不用連網。
 - **cheatsheet 常駐側欄**（`:CheatSide`、`<leader>K`）——浮動視窗按 `q` 就沒了，
   側欄則一直掛在旁邊，而且**內容跟著游標所在的視窗自動換**：
   反組譯與 hex 檢視顯示 `binutils`、原始碼與 quickfix 顯示 `nvim-reading`、
@@ -22,6 +24,9 @@
 
 ### 修正
 
+- **readtrail 的點在 `git pull`、切分支之後不再指錯行**：記點時多存前後各兩行，
+  打開檔案、清單、quickfix、匯出時重新核對。認不出來就標 `⚠ 可能已失效`，不猜。
+- readtrail 在有未存檔修改時重畫，會把已經跟著飄的點打回舊行號。
 - **xrefs 的 quickfix 跳得到地方了**：原本每一筆都指向 binary 的第 1 行，
   現在 `<CR>`、`]q` 會打開呼叫者的反組譯，游標停在那條 call/jmp 上。
 - **`:BinStrings` 與 `:HexFindAll` 的 quickfix 也跳得到地方了**：

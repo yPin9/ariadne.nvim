@@ -1,7 +1,7 @@
 # ariadne.nvim
 
 Six Lua plugins for reading unfamiliar codebases and binaries in Neovim.
-Pure Lua, no external Lua dependencies, 451 assertions running headless on real Neovim.
+Pure Lua, no external Lua dependencies, 470 assertions running headless on real Neovim.
 
 | Plugin | What it does |
 |---|---|
@@ -14,6 +14,12 @@ Pure Lua, no external Lua dependencies, 451 assertions running headless on real 
 
 The first two are for reading source, the next two for reading binaries, the last two
 for remembering how to use any of it.
+
+## Learn it interactively
+
+Open [`tutorial/index.html`](./tutorial/index.html) in a browser: seven short lessons
+(in Traditional Chinese) in a simulated Neovim where you press the real keys. No
+install, works offline.
 
 ## Install
 
@@ -124,8 +130,8 @@ it cleans up after itself.
 Real Neovim, not mocks, with `XDG_DATA_HOME` pointed at a temp directory.
 
 ```
-binlens 84 · callchain 66 · cheatsheet 81 · hexpeek 85 · keyhint 85 · readtrail 50
-ALL GREEN (451 assertions)
+binlens 84 · callchain 66 · cheatsheet 81 · hexpeek 85 · keyhint 85 · readtrail 69
+ALL GREEN (470 assertions)
 ```
 
 ## Notes

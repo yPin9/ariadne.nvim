@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ariadne 讀碼練習</title>
+<meta name="claude:search" content="ariadne.nvim 的互動教學。在瀏覽器裡的模擬 Neovim 照任務按鍵，練習查定義、追呼叫鏈、記讀碼記號、搜尋專案與讀 binary。七課，進度畫成穿過迷宮的紅線。">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a1c30);--ink:light-dark(#0d2036,#e8f0f8);--soft:light-dark(#4b6076,#a9bdd1);
+--sea:light-dark(#0f62a8,#0d4474);--pale:light-dark(#e3f0fa,#12304d);--line:light-dark(#b9d2e6,#2a4c6d);--red:#e02f3c;--ok:light-dark(#0f62a8,#8cc8ff)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,52px) max(4vw,16px)}.in{max-width:1240px;margin:auto}
+h1{font-size:clamp(32px,4.6vw,52px);line-height:1.15;margin:0 0 14px;font-weight:800}h2{font-size:26px;line-height:1.3;margin:0 0 10px}h3{font-size:18px;margin:0 0 6px}p{margin:0 0 12px;max-width:68ch}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:6px 14px}
+button:focus-visible,input:focus-visible,#sim:focus-visible,a:focus-visible{outline:3px solid #ffb3b8;outline-offset:2px}
+.go{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.hero{background:var(--sea);color:#fff;overflow:hidden}.hero .in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:32px;align-items:center}
+.hero p{font-size:18px}.hero svg{width:100%;max-width:400px;justify-self:center;display:block}
+#nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin:0 0 22px;padding:0;list-style:none}
+#nav button{width:100%;height:100%;text-align:left;line-height:1.35;font-size:15px;padding:10px}#nav button[aria-current=true]{background:var(--sea);border-color:var(--sea);color:#fff;font-weight:700}
+#nav .d::after{content:" ✓";color:var(--red);font-weight:800}#nav [aria-current=true].d::after{color:#fff}
+.work{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:26px;align-items:start}
+#step{background:var(--pale);border-radius:10px;padding:16px;margin:14px 0}#step p:last-child{margin:0}#why{color:var(--soft);font-size:15px}
+.keys{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.keys button,kbd{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700}
+.keys button{border:2px solid var(--ink);border-bottom-width:4px;min-width:44px;padding:4px 10px}kbd{border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:.9em;background:var(--bg);color:var(--ink);white-space:nowrap}
+.act{display:flex;flex-wrap:wrap;gap:8px}.bar{height:6px;background:var(--pale);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--red)}
+/* 模擬器：固定深色，像終端機 */
+#sim{position:relative;background:#0c1622;color:#d6e2ee;border-radius:10px;font:14px/1.5 ui-monospace,Menlo,Consolas,"Noto Sans Mono CJK TC",monospace;overflow:hidden;display:flex;flex-direction:column;height:600px;cursor:text}
+#sim *{color-scheme:dark}#sim .tab{background:#16283b;padding:5px 12px;color:#9fb6cc;display:flex;justify-content:space-between;gap:10px}
+.wins{flex:1;display:flex;min-height:0}.win{flex:1;overflow:auto;min-height:0}.win+.win{border-left:1px solid #33506c;flex:1.5}.win.on{background:#0f1d2d}
+.r{white-space:pre;display:flex;min-width:max-content;padding-right:10px}.r.cur{background:#1b3148}.n{width:5.5ch;flex:none;text-align:right;color:#6f8aa3;padding-right:1ch}.n b{color:#ff8b93}
+.c{background:#d6e2ee;color:#0c1622}.hd{color:#8cc8ff;white-space:pre;padding:0 10px}.dim{color:#8ba3ba}.side .r{padding-left:10px}
+.k{color:#8cc8ff}.s{color:#a7dba0}.o{color:#8ba3ba}.f{color:#ffd58a}.vt{color:#9fb6cc;font-style:italic}.w{color:#ff9aa1}
+#qf{border-top:1px solid #33506c;max-height:170px;overflow:auto}.st{background:#24405b;padding:2px 12px;display:flex;justify-content:space-between;gap:10px;white-space:nowrap;overflow:hidden}
+.cmd{min-height:30px;padding:4px 12px;display:flex;gap:6px;align-items:center}.cmd input,.float input{flex:1;background:#16283b;border:0;padding:4px 8px;font:inherit;font-size:16px;color:#fff;width:100%}
+.float{position:absolute;left:4%;right:4%;bottom:66px;max-height:72%;overflow:auto;background:#142a40;border:1px solid #8cc8ff;border-radius:8px;padding:10px 12px;box-shadow:0 8px 30px #0008}
+.float .t{color:#ffd58a;margin-bottom:6px}.hint{display:grid;grid-template-columns:repeat(auto-fill,minmax(225px,1fr));gap:2px 14px}.hint b{color:#ffd58a;display:inline-block;min-width:3ch}
+.tip{font-size:14px;color:var(--soft);margin:8px 0 0}
+#done{background:var(--red);color:#fff;border-radius:10px;padding:16px;margin:14px 0}#done button{color:#0d2036;background:#fff;border-color:#fff;font-weight:700}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px}.pale{background:var(--pale)}
+pre.code{background:#0c1622;color:#d6e2ee;border-radius:8px;padding:14px;overflow-x:auto;font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;margin:8px 0 14px}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}#find{width:100%;max-width:420px;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--bg);font-size:16px;margin-bottom:12px}
+[hidden]{display:none!important}
+@media(max-width:980px){.work{grid-template-columns:minmax(0,1fr)}#nav{display:flex;overflow-x:auto;padding-bottom:6px}#nav li{flex:0 0 132px}}
+@media(max-width:640px){.hero .in,.two{grid-template-columns:minmax(0,1fr)}.hero svg{max-width:250px}.wins{flex-direction:column}.win+.win{border-left:0;border-top:1px solid #33506c}#sim{font-size:13px;height:560px}}
+@media(prefers-reduced-motion:no-preference){#thread{transition:stroke-dashoffset .8s}.bar i{transition:width .3s}}
+</style>
+</head>
+<body>
+<header class="band hero"><div class="in">
+<div><h1>跟著線，讀懂陌生的程式</h1>
+<p>ariadne.nvim 互動練習。下面的畫面是模擬的 Neovim，照任務真的按鍵，它就會反應。每完成一課，紅線就往迷宮中心走一圈。</p>
+<p>不用安裝任何東西，全部約 20 分鐘。按錯不會壞。</p>
+<button class="go" id="start" type="button">開始練習</button></div>
+<svg id="maze" viewBox="0 0 400 400" role="img" aria-label="迷宮，紅線顯示學習進度"></svg>
+</div></header>
+
+<main class="band" id="lab"><div class="in">
+<ol id="nav"></ol>
+<div class="work">
+<section aria-live="polite">
+<h2 id="lt"></h2><p id="li"></p>
+<div class="bar"><i id="pb"></i></div>
+<div id="step"><h3 id="sn"></h3><p id="sd"></p><div class="keys" id="sk"></div><p id="why"></p></div>
+<div id="done" hidden><h3>這一課完成了</h3><p id="dt"></p><button id="next" type="button">下一課</button></div>
+<div class="act"><button id="demo" type="button">幫我按這一步</button><button id="hintb" type="button">看提示</button><button id="redo" type="button">重來這一課</button></div>
+</section>
+<section>
+<div id="sim" tabindex="0" role="application" aria-label="模擬的 Neovim。按 Escape 兩次可離開鍵盤操作"></div>
+<p class="tip">點一下畫面就能用鍵盤操作；觸控裝置可以直接點步驟裡的按鍵。移動游標用 <kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd>、方向鍵，或直接點程式碼。這裡只模擬課程用到的功能，專案與 binary 都是虛構的。</p>
+</section>
+</div></div></main>
+
+<section class="band pale"><div class="in">
+<h2>裝到自己的電腦</h2>
+<div class="two">
+<div><h3>macOS</h3><pre class="code">brew install neovim ripgrep
+npm install -g pyright tree-sitter-cli
+# clangd 沒有的話
+brew install llvm</pre>
+<h3>Linux / WSL</h3><pre class="code">curl -fsSL https://raw.githubusercontent.com/yPin9/ariadne.nvim/main/install.sh | bash</pre>
+<p>需要 Neovim 0.12 以上。搜尋、函式大綱、檔案樹是另外的外掛，設定寫在專案的 <code>example-config.lua</code>：有 lazy.nvim 的話，把它放到 <code>~/.config/nvim/lua/plugins/</code>，再改掉裡面的 <code>~/ariadne.nvim</code> 路徑。</p></div>
+<div><h3>C/C++ 專案先做這件事</h3><p>clangd 要靠 <code>compile_commands.json</code> 才知道專案怎麼編譯。少了它，跳定義和呼叫鏈會漏掉很多。</p>
+<pre class="code"># CMake
+cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+ln -s build/compile_commands.json .
+
+# Makefile
+bear -- make</pre>
+<h3>Python 專案</h3><p>裝好 pyright 就能用。注意：標 <b>◇</b> 的 callback 可以跳過去，但不能再往上展開；<code>@app.route</code> 這類裝飾器註冊不會列出來。</p></div>
+</div></div></section>
+
+<section class="band"><div class="in">
+<h2>按鍵速查</h2><label for="find">輸入關鍵字，例如「呼叫」或「hex」</label><br><input id="find" autocomplete="off">
+<table><thead><tr><th>按鍵</th><th>做什麼</th></tr></thead><tbody id="kt"></tbody></table>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const prog=(()=>{try{return new Set(JSON.parse(localStorage.ariadneTutorial||'[]'))}catch{return new Set()}})();
+const save=()=>{try{localStorage.ariadneTutorial=JSON.stringify([...prog])}catch{}};
+
+/* ───────── 範例專案 ───────── */
+const FILES={
+'src/main.c':`#include "server.h"
+
+static struct handler_ops file_ops = {
+  .open = open_file,
+  .read = read_file,
+};
+
+int main(void) {
+  register_handler(&file_ops);
+  return server_loop(8080);
+}`,
+'src/server.c':`#include "server.h"
+
+static struct handler_ops *active;
+
+void register_handler(struct handler_ops *ops) {
+  active = ops;
+}
+
+static int handle_request(conn *c) {
+  int len = parse_header(c->buf);
+  if (len < 0)
+    return -1;
+  return active->read(c, len);
+}
+
+int server_loop(int port) {
+  conn *c = listen_on(port);
+  while (accept_next(c))
+    handle_request(c);
+  return 0;
+}`,
+'src/http.c':`#include "server.h"
+
+int parse_header(const char *buf) {
+  if (buf[0] == '\\0')
+    return -1;
+  return atoi(buf);
+}`,
+'src/file.c':`#include "server.h"
+
+int open_file(conn *c) {
+  return open(c->path, 0);
+}
+
+int read_file(conn *c, int len) {
+  if (len > MAX_LEN)
+    len = MAX_LEN;
+  return read(c->fd, c->out, len);
+}
+
+void dump_file(conn *c) {
+  read_file(c, 16);
+}`,
+'src/server.h':`#define MAX_LEN 4096
+
+typedef struct conn {
+  int fd;
+  char *path, *buf, *out;
+} conn;
+
+struct handler_ops {
+  int (*open)(conn *c);
+  int (*read)(conn *c, int len);
+};`};
+// 名字 -> [檔案, 定義那一行的片段]
+const DEF={main:['src/main.c','int main('],file_ops:['src/main.c','handler_ops file_ops'],register_handler:['src/server.c','void register_handler('],
+handle_request:['src/server.c','int handle_request('],server_loop:['src/server.c','int server_loop('],active:['src/server.c','*active;'],parse_header:['src/http.c','int parse_header('],
+open_file:['src/file.c','int open_file('],read_file:['src/file.c','int read_file('],dump_file:['src/file.c','void dump_file('],MAX_LEN:['src/server.h','#define MAX_LEN'],
+conn:['src/server.h','typedef struct conn'],handler_ops:['src/server.h','struct handler_ops {']};
+const FN=['main','register_handler','handle_request','server_loop','parse_header','open_file','read_file','dump_file'];
+// 誰提到它：[名字, 檔案, 那一行的片段, 是不是只有註冊]
+const IN={parse_header:[['handle_request','src/server.c','parse_header(c->buf)']],handle_request:[['server_loop','src/server.c','handle_request(c);']],server_loop:[['main','src/main.c','server_loop(8080)']],
+read_file:[['dump_file','src/file.c','read_file(c, 16)'],['file_ops','src/main.c','.read = read_file',1]],open_file:[['file_ops','src/main.c','.open = open_file',1]],file_ops:[['main','src/main.c','&file_ops',1]],register_handler:[['main','src/main.c','register_handler(&']]};
+const OUT={main:[['register_handler','src/main.c','register_handler(&'],['server_loop','src/main.c','server_loop(8080)']],server_loop:[['handle_request','src/server.c','handle_request(c);']],
+handle_request:[['parse_header','src/server.c','parse_header(c->buf)']],dump_file:[['read_file','src/file.c','read_file(c, 16)']]};
+
+/* ───────── 範例 binary：組語與 hex 來自同一份位元組 ───────── */
+const PLT={atoi:0x401030,read:0x401040,open:0x401050,listen_on:0x401060,accept_next:0x401070}, DATA={file_ops:0x404020,active:0x404030};
+const P=['55','push   rbp'],M=['48 89 e5','mov    rbp,rsp'],Q=['5d','pop    rbp'],R=['c3','ret'],B=['53','push   rbx'],BP=['5b','pop    rbx'],
+call=f=>['e8',f,'call   '],J=(op,d,t)=>[op+' '+(d&255).toString(16).padStart(2,'0'),d,t];
+const ASM={
+parse_header:[P,M,['0f b6 07','movzx  eax,BYTE PTR [rdi]'],['84 c0','test   al,al'],J('75',7,'jne    '),['b8 ff ff ff ff','mov    eax,0xffffffff'],J('eb',5,'jmp    '),call('atoi'),Q,R],
+handle_request:[P,M,B,['48 89 fb','mov    rbx,rdi'],['48 8b 7b 10','mov    rdi,QWORD PTR [rbx+0x10]'],call('parse_header'),['85 c0','test   eax,eax'],J('78',17,'js     '),['89 c6','mov    esi,eax'],['48 89 df','mov    rdi,rbx'],['48 8b 05','active','mov    rax,QWORD PTR [rip+'],['ff 50 08','call   QWORD PTR [rax+0x8]'],J('eb',5,'jmp    '),['b8 ff ff ff ff','mov    eax,0xffffffff'],BP,Q,R],
+server_loop:[P,M,B,call('listen_on'),['48 89 c3','mov    rbx,rax'],['48 89 df','mov    rdi,rbx'],call('accept_next'),['85 c0','test   eax,eax'],J('74',10,'je     '),['48 89 df','mov    rdi,rbx'],call('handle_request'),J('eb',-22,'jmp    '),['31 c0','xor    eax,eax'],BP,Q,R],
+open_file:[['48 8b 7f 08','mov    rdi,QWORD PTR [rdi+0x8]'],['31 f6','xor    esi,esi'],['31 c0','xor    eax,eax'],['e9','open','jmp    ']],
+read_file:[['81 fe 00 10 00 00','cmp    esi,0x1000'],J('7e',5,'jle    '),['be 00 10 00 00','mov    esi,0x1000'],['89 f2','mov    edx,esi'],['48 8b 77 18','mov    rsi,QWORD PTR [rdi+0x18]'],['8b 3f','mov    edi,DWORD PTR [rdi]'],['e9','read','jmp    ']],
+dump_file:[['48 83 ec 08','sub    rsp,0x8'],['be 10 00 00 00','mov    esi,0x10'],call('read_file'),['48 83 c4 08','add    rsp,0x8'],R],
+register_handler:[['48 89 3d','active','mov    QWORD PTR [rip+'],R],
+main:[P,M,['bf 20 40 40 00','mov    edi,0x404020'],call('register_handler'),['bf 90 1f 00 00','mov    edi,0x1f90'],call('server_loop'),Q,R]};
+const SYM={},MEM=new Uint8Array(4096),CODE=[];
+const isRel=i=>i.length===3&&typeof i[1]==='string', size=i=>i[0].split(' ').length+(isRel(i)?4:0);
+{let a=0x401136;for(const f in ASM){SYM[f]={addr:a,size:ASM[f].reduce((n,i)=>n+size(i),0)};a=(a+SYM[f].size+15)&~15}}
+const hx=(n,w=0)=>n.toString(16).padStart(w,'0');
+const nameAt=a=>{for(const f in SYM)if(a>=SYM[f].addr&&a<SYM[f].addr+SYM[f].size)return f+(a>SYM[f].addr?'+0x'+hx(a-SYM[f].addr):'');for(const f in PLT)if(PLT[f]===a)return f+'@plt';return '?'};
+for(const f in ASM){let a=SYM[f].addr;for(const i of ASM[f]){const end=a+size(i);let by=i[0],tx=i[1],tg=null;
+ if(isRel(i)){const t=SYM[i[1]]?.addr??PLT[i[1]]??DATA[i[1]],d=(t-end)>>>0;by+=' '+[0,8,16,24].map(s=>hx(d>>>s&255,2)).join(' ');
+  if(DATA[i[1]])tx=i[2]+'0x'+hx(d)+']'+(i[0]==='48 89 3d'?',rdi':'')+'        # '+hx(t)+' <'+i[1]+'>';else{tg=t;tx=i[2]+hx(t)+' <'+nameAt(t)+'>'}}
+ else if(i.length===3){tg=end+i[1];tx=i[2]+hx(tg)+' <'+nameAt(tg)+'>'}
+ CODE.push({fn:f,addr:a,by,tx,tg});by.split(' ').forEach((b,n)=>MEM[a-0x401000+n]=parseInt(b,16));a=end}}
+
+/* ───────── 狀態 ───────── */
+let S,L=0,T=0,snap=null,busy=false,popT=0,showHint=false;
+const fresh=()=>({files:Object.fromEntries(Object.entries(FILES).map(([k,v])=>[k,v.split('\n')])),file:'src/main.c',row:0,col:0,jumps:[],fwd:[],focus:'code',side:null,qf:null,qi:0,marks:[],pend:'',pop:false,msg:'',float:null,prompt:null,pick:null,hist:[],bin:false});
+const lines=()=>S.files[S.file], lineOf=(f,t)=>Math.max(0,S.files[f].findIndex(l=>l.includes(t)));
+const word=()=>{const l=lines()[S.row]||'';for(const m of l.matchAll(/\w+/g))if(S.col>=m.index&&S.col<m.index+m[0].length)return m[0];return ''};
+const at=(f,t,w)=>{S.file=f;S.row=lineOf(f,t);S.col=Math.max(0,lines()[S.row].indexOf(w||t))};
+const go=(f,row,col=0)=>{S.jumps.push([S.file,S.row,S.col]);S.fwd=[];S.file=f;S.row=row;S.col=col;S.focus='code'};
+const say=m=>{S.msg=m};
+let evs=[];const emit=e=>evs.push(e);
+
+/* ───────── 呼叫鏈 ───────── */
+function node(name,dir,par,e){const n={name,par,dir,depth:par?par.depth+1:0,open:false,kids:null};
+ const [f,t]=e?[e[1],e[2]]:DEF[name];n.file=f;n.t=t;n.ref=!!(e&&e[3]);
+ for(let p=par;p;p=p.par)if(p.name===name)n.rec=true;return n}
+function grow(n,d){if(d<=0||n.rec)return;n.kids=((n.dir==='in'?IN:OUT)[n.name]||[]).map(e=>node(e[0],n.dir,n,e));n.open=true;n.kids.forEach(k=>grow(k,d-1))}
+const flat=n=>[n,...(n.open&&n.kids?n.kids.flatMap(flat):[])];
+function chain(dir,name=word()){if(!FN.includes(name))return say('callchain: 游標下沒有可以追的符號');const r=node(name,dir);grow(r,3);S.side={k:'chain',root:r,i:0};S.focus='side';emit('chain:'+dir+':'+name)}
+const nline=(n,w=0)=>{const ln=S.files[n.file][lineOf(n.file,n.t)].trim().replace(/\s+/g,' ');let lb=n.ref?n.name+': '+ln:n.name;if(n.ref&&lb.length>40)lb=lb.slice(0,39)+'…';
+ const ic=n.rec?'↺':n.ref?'◇':!n.kids?'▸':!n.kids.length?'·':n.open?'▾':'▸';return ('  '.repeat(n.depth)+ic+' '+lb).padEnd(w)+(n.file+':'+(lineOf(n.file,n.t)+1))};
+
+/* ───────── 選單 ───────── */
+function picker(title,items,act){S.pick={title,items,act,q:'',i:0}}
+const hits=()=>{const p=S.pick,q=p.q.toLowerCase().split(/\s+/);return p.items.filter(x=>q.every(w=>x.t.toLowerCase().includes(w)))};
+const grep=()=>Object.entries(S.files).flatMap(([f,ls])=>ls.map((l,i)=>({t:`${f}:${i+1}:${l.trim()}`,f,i,l})).filter(x=>x.l.trim()));
+const refs=w=>grep().filter(x=>new RegExp('\\b'+w+'\\b').test(x.l)&&!x.l.startsWith('#include')).map(x=>({f:x.f,row:x.i,col:x.l.search(new RegExp('\\b'+w+'\\b')),t:`${x.f}|${x.i+1}| ${x.l.trim()}`}));
+function openQf(items){S.qf=items;S.qi=0;S.focus='qf'}
+function qgo(i){const q=S.qf?.[i];if(!q)return say('E553: No more items');S.qi=i;if(q.addr){S.side={k:'asm',fn:q.fn,i:CODE.filter(c=>c.fn===q.fn).findIndex(c=>c.addr===q.addr),view:1};S.focus='side'}else go(q.f,q.row,q.col);emit('qgo')}
+const mark=note=>{const l=lines()[S.row];S.marks.push({f:S.file,row:S.row,col:S.col,text:l.trim(),note:note||'',lost:false});emit('mark:'+S.file)};
+const mgo=i=>{const m=S.marks[i];if(!m)return say('readtrail: 還沒有任何點');go(m.f,Math.min(m.row,S.files[m.f].length-1),m.col);if(m.lost)say(`readtrail: 第 ${i+1} 個點的程式碼已經變了，停在原本的行號。當時是：${m.text}`);emit('mgo:'+(m.lost?'lost':'ok'))};
+const mcur=()=>S.marks.findIndex(m=>m.f===S.file&&m.row===S.row);
+const mline=(m,i)=>`${String(i+1).padStart(2)}  [mark] ${m.f}:${m.row+1}${m.lost?'  ⚠ 可能已失效':''}${m.note?'  — '+m.note:'  '+m.text}`;
+function pull(){S.files['src/server.c'].splice(1,0,'#include "log.h"','','/* 每個連線的處理流程 */');const h=S.files['src/http.c'],i=h.findIndex(l=>l.includes('atoi'));if(i>=0)h[i]='  return parse_len(buf, MAX_LEN);';
+ for(const m of S.marks){const r=S.files[m.f].findIndex(l=>l.trim()===m.text);m.lost=r<0;if(r>=0)m.row=r}S.row=Math.min(S.row,lines().length-1);say('（終端機）git pull：server.c 上面多了三行，http.c 改寫了一行');emit('pull')}
+
+/* ───────── binlens / hexpeek ───────── */
+const syms=()=>Object.entries(SYM).filter(([n])=>n.includes(S.side?.q||'')).map(([n,s])=>({n,...s}));
+const asm=()=>CODE.filter(c=>c.fn===S.side.fn);
+function disasm(fn,push=true){if(!SYM[fn])return say('binlens: 反組譯不出東西（符號不存在？或它不在 .text？）');if(push&&S.last)S.hist.push(S.last);S.last=fn;S.side={k:'asm',fn,i:0};S.focus='side';emit('asm:'+fn)}
+function xref(addr){const h=CODE.filter(c=>c.tg===addr&&/^(call|jmp|j)/.test(c.tx));say(`binlens: ${h.length} 個地方 call/jmp 到 ${nameAt(addr)}`);if(h.length)openQf(h.map(c=>({fn:c.fn,addr:c.addr,t:`0x${hx(c.addr)}  在 ${c.fn}：${c.tx}`})));emit('xref:'+nameAt(addr))}
+function hex(addr){S.side={k:'hex',o:addr-0x400000};S.focus='side';emit('hex')}
+function hfind(q){const p=q.trim().split(/\s+/).map(x=>x==='??'?-1:/^[0-9a-f]{2}$/i.test(x)?parseInt(x,16):NaN);if(!q.trim()||p.some(Number.isNaN))return say('hexpeek: 看不懂的 pattern，格式像 81 fe ?? ??');
+ const n=4096,s=S.side.o-0x1000;for(let k=1;k<=n;k++){const o=(s+k)%n;if(p.every((b,i)=>o+i<n&&(b<0||MEM[o+i]===b))){S.side.o=0x1000+o;emit('hfind');return say('')}}say('hexpeek: 找不到 '+q)}
+
+/* ───────── 按鍵表：提示與實際行為同一份 ───────── */
+const need=f=>()=>{if(!S.bin)return say('binlens: 先用 <leader>bl 掛上一個 binary');f()};
+const KEYS=[
+['<leader>r','readtrail 讀碼軌跡'],['<leader>c','callchain 呼叫鏈'],['<leader>b','binlens 讀 binary'],['<leader>h','hexpeek hex 檢視'],['<leader>f','找檔案 / 搜尋'],['<leader>q','quickfix 工作清單'],
+['<leader>ra','記一個點',()=>{mark();say(`readtrail: #${S.marks.length} 已記下`)}],
+['<leader>rA','記一個點並輸入註記',()=>{S.prompt={l:'註記: ',v:'',f:v=>{mark(v);emit('note')}}}],
+['<leader>rl','打開軌跡清單',()=>{S.float={k:'marks',i:0};S.focus='float';emit('marks')}],
+['<leader>rq','整條軌跡灌進 quickfix',()=>{if(!S.marks.length)return say('readtrail: 還沒有任何點');openQf(S.marks.map(m=>({f:m.f,row:m.row,col:m.col,t:`${m.f}|${m.row+1}| [mark] ${m.lost?'⚠ 可能已失效 ':''}${m.note||m.text}`})));emit('rq')}],
+['<leader>rx','匯出成 markdown 讀碼筆記',()=>{S.float={k:'md'};S.focus='float';emit('export')}],
+['<leader>ci','誰呼叫這個函式（往上追）',()=>chain('in')],['<leader>co','這個函式呼叫了誰（往下追）',()=>chain('out')],
+['<leader>cc','開關呼叫鏈側欄',()=>{if(S.side?.k==='chain'){S.lastc=S.side;S.side=null;S.focus='code'}else if(S.lastc){S.side=S.lastc;S.focus='side'}}],
+['<leader>bl','掛上這個 binary 並開符號表',()=>{S.bin=true;S.side={k:'syms',i:0,q:''};S.focus='side';emit('syms')}],
+['<leader>bs','符號表',need(()=>{S.side={k:'syms',i:0,q:''};S.focus='side';emit('syms')})],
+['<leader>bd','反組譯游標下的符號',need(()=>disasm(word()))],['<leader>bx','誰 call/jmp 到游標下的符號',need(()=>SYM[word()]?xref(SYM[word()].addr):say('binlens: 找不到符號 '+word()))],
+['<leader>ff','找檔案',()=>{picker('Find Files',Object.keys(S.files).map(f=>({t:f,f,i:0})),x=>{go(x.f,0);emit('open:'+x.f)})}],
+['<leader>fg','全文搜尋（live grep）',()=>{picker('Live Grep',grep(),x=>{go(x.f,x.i,x.l.search(/\S/));emit('open:'+x.f)});emit('fg')}],
+['<leader>fs','全專案找符號（LSP）',()=>{picker('LSP Dynamic Workspace Symbols',FN.map(n=>({t:n.padEnd(20)+DEF[n][0],f:DEF[n][0],i:lineOf(...DEF[n]),n})),x=>{go(x.f,x.i,S.files[x.f][x.i].indexOf(x.n));emit('sym:'+x.n)})}],
+['<leader>qo','打開 quickfix',()=>{if(S.qf)S.focus='qf'}],['<leader>qc','關掉 quickfix',()=>{S.qf=null;S.focus='code'}],
+['<leader>e','檔案樹（停在目前這個檔）',()=>{if(S.side?.k==='files'){S.side=null;S.focus='code'}else{S.side={k:'files',i:Object.keys(S.files).indexOf(S.file)};S.focus='side';emit('files')}}],
+['<leader>a','這個檔的函式大綱',()=>{S.side=S.side?.k==='out'?null:{k:'out'};emit('outline')}],
+['<leader>?','指令面板（可搜尋、可執行）',()=>{picker('指令面板',KEYS.filter(k=>k[2]&&k[0]!=='<leader>?').map(k=>({t:k[0].padEnd(12)+k[1],k})),x=>{x.k[2]();emit('palette')});emit('pal')}],
+['gd','跳到定義',()=>{const w=word(),d=DEF[w];if(!d)return say('No locations found');const r=lineOf(...d);go(d[0],r,S.files[d[0]][r].indexOf(w));emit('gd:'+w)}],
+['grr','所有 reference（內建 LSP）',()=>{const r=refs(word());if(!DEF[word()])return say('No references found');openQf(r);emit('grr:'+word())}],
+['gg','跳到檔頭',()=>{S.row=0}],['g?','這個視窗現在能按什麼',()=>{S.float={k:'help',from:S.focus};S.focus='float';emit('help')}],
+[']q','quickfix 下一筆',()=>qgo(S.qi+1)],['[q','quickfix 上一筆',()=>qgo(S.qi-1)],
+[']r','下一個軌跡點（readtrail）',()=>{const n=S.marks.length,i=mcur();mgo(i<0?0:(i+1)%n)}],['[r','上一個軌跡點（readtrail）',()=>{const n=S.marks.length,i=mcur();mgo(i<0?n-1:(i+n-1)%n)}]];
+const BIND=KEYS.map(k=>({s:k[0].replace('<leader>',' '),k}));
+const HELP={code:[['K','看型別與說明'],['gd','跳到定義'],['grr','所有用到它的地方'],['Ctrl-o / Ctrl-i','往回 / 往前'],['<leader>','停一下，看還能按什麼']],
+chain:[['<CR>','跳到這個節點的呼叫點'],['p','預覽（焦點留在樹上）'],['<Tab>','展開 / 收合這個節點'],['r','列出非呼叫的引用'],['d','反轉方向'],['q','關掉樹視窗']],
+syms:[['<CR>','反組譯這個符號'],['x','跳到這個符號的位元組'],['X','誰呼叫這個符號'],['f','過濾'],['q','關掉這個視窗']],
+asm:[['<CR>','跟著 call/jmp 走'],['<BS>','退回上一個'],['x','這一行的位元組'],['X','誰跳到這一行'],['s','回符號表'],['q','關掉這個視窗']],
+hex:[['K','解讀游標位元組'],['s','搜尋位元組'],['q','關掉']],files:[['<CR>','打開檔案'],['q','關掉']],qf:[['<CR>','跳到這一筆'],[']q / [q','下一筆 / 上一筆（在程式碼裡按）']]};
+const MARKHELP='<CR> 跳 · dd 刪 · r 註記 · J/K 搬 · q 關 · x 匯出';
+const HOVER={parse_header:'int parse_header(const char *buf)',handle_request:'static int handle_request(conn *c)',server_loop:'int server_loop(int port)',read_file:'int read_file(conn *c, int len)',open_file:'int open_file(conn *c)',dump_file:'void dump_file(conn *c)',register_handler:'void register_handler(struct handler_ops *ops)',main:'int main(void)',active:'static struct handler_ops *active',file_ops:'static struct handler_ops file_ops',MAX_LEN:'#define MAX_LEN 4096',conn:'typedef struct conn conn',handler_ops:'struct handler_ops {}',atoi:'int atoi(const char *nptr)'};
+
+function press(k){
+ S.msg='';
+ if(S.prompt){const p=S.prompt;if(k==='Esc')S.prompt=null;else if(k==='Enter'){S.prompt=null;p.f(p.v)}else if(k==='BS')p.v=p.v.slice(0,-1);else if(k.length===1)p.v+=k;return after()}
+ if(S.pick){const p=S.pick,h=hits();if(k==='Esc')S.pick=null;else if(k==='Enter'){if(h[p.i]){S.pick=null;S.focus='code';p.act(h[p.i])}}else if(k==='Down'||k==='C-n')p.i=Math.min(p.i+1,h.length-1);else if(k==='Up'||k==='C-p')p.i=Math.max(0,p.i-1);else if(k==='BS'){p.q=p.q.slice(0,-1);p.i=0}else if(k.length===1){p.q+=k;p.i=0}return after()}
+ if(S.float?.k==='hover')S.float=null;
+ if(S.pend||[' ','g',']','['].includes(k)&&!(S.focus==='float')){
+  if(k==='Esc'){S.pend='';S.pop=false;return after()}
+  if(k==='BS'){S.pend=S.pend.slice(0,-1);if(!S.pend)S.pop=false;return after()}
+  const s=S.pend+k,hit=BIND.find(b=>b.s===s&&b.k[2]);
+  if(hit){S.pend='';S.pop=false;hit.k[2]();return after()}
+  if(BIND.some(b=>b.s.startsWith(s))){S.pend=s;clearTimeout(popT);if(!S.pop)popT=setTimeout(()=>{if(S.pend){S.pop=true;emit('popup');check();draw()}},300);else emit('popup');return after()}
+  S.pend='';S.pop=false;say('這個練習沒有模擬這個鍵');return after()}
+ if(S.focus==='float')fkey(k);else if(S.focus==='side')skey(k);else if(S.focus==='qf')qkey(k);else ckey(k);
+ after()}
+const mv=(k,i,n)=>k==='j'||k==='Down'?Math.min(i+1,n-1):k==='k'||k==='Up'?Math.max(i-1,0):k==='G'?n-1:i;
+function ckey(k){const ls=lines();const l=()=>ls[S.row]||'';
+ if('jkG'.includes(k)||k==='Down'||k==='Up'){S.row=mv(k,S.row,ls.length);return}
+ if(k==='h'||k==='Left'){S.col=Math.max(0,Math.min(S.col,l().length-1)-1);return}if(k==='l'||k==='Right'){S.col=Math.min(S.col+1,Math.max(0,l().length-1));return}
+ if(k==='0'){S.col=0;return}if(k==='$'){S.col=Math.max(0,l().length-1);return}
+ if(k==='w'||k==='b'){const ps=ls.flatMap((x,r)=>[...x.matchAll(/\w+|[^\w\s]+/g)].map(m=>[r,m.index])),cmp=p=>p[0]-S.row||p[1]-S.col,t=k==='w'?ps.find(p=>cmp(p)>0):ps.filter(p=>cmp(p)<0).pop();if(t)[S.row,S.col]=t;return}
+ if(k==='K'){const h=HOVER[word()];if(h){S.float={k:'hover',t:h};emit('hover:'+word())}else say('No information available');return}
+ if(k==='C-o'){const j=S.jumps.pop();if(j){S.fwd.push([S.file,S.row,S.col]);[S.file,S.row,S.col]=j;emit('back')}return}
+ if(k==='C-i'){const j=S.fwd.pop();if(j){S.jumps.push([S.file,S.row,S.col]);[S.file,S.row,S.col]=j;emit('fwd')}return}
+ if(k==='C-w'&&S.side){S.focus='side';return}
+ if(k!=='Esc')say('這個練習沒有模擬這個鍵')}
+function qkey(k){if(k==='Enter')return qgo(S.qi);if(k==='q'||k==='Esc'){S.qf=null;S.focus='code';return}S.qi=mv(k,S.qi,S.qf.length)}
+function fkey(k){const f=S.float,close=()=>{S.float=null;S.focus=f.from||'code'};if(k==='q'||k==='Esc'){close();emit('fclose');return}
+ if(f.k!=='marks')return;const i=f.i,m=S.marks;
+ if(k==='Enter'&&m[i]){close();return mgo(i)}if(k==='x'){S.float={k:'md'};return emit('export')}
+ if(k==='d'){if(f.d){m.splice(i,1);f.i=Math.max(0,Math.min(i,m.length-1));emit('del')}f.d=!f.d;return}f.d=false;
+ if(k==='J'||k==='K'){const j=i+(k==='J'?1:-1);if(m[i]&&m[j]){[m[i],m[j]]=[m[j],m[i]];f.i=j;emit('move')}return}
+ if(k==='r'&&m[i]){S.prompt={l:'註記: ',v:m[i].note,f:v=>{m[i].note=v;emit('renote')}};return}
+ f.i=mv(k,i,Math.max(1,m.length))}
+function skey(k){const s=S.side;if(k==='C-w'){S.focus='code';return}
+ if(k==='q'||k==='Esc'&&s.k==='chain'){if(s.k==='chain')S.lastc=s;S.side=null;S.focus='code';emit('close');return}
+ if(s.k==='chain'){const ns=flat(s.root),n=ns[s.i];
+  if(k==='Enter'||k==='p'){const r=lineOf(n.file,n.t);go(n.file,r,Math.max(0,S.files[n.file][r].indexOf(n.t)));if(k==='p')S.focus='side';return emit((k==='p'?'peek:':'node:')+n.name)}
+  if(k==='Tab'){if(n.kids?.length)n.open=!n.open;else if(!n.kids)grow(n,1);return emit('tab')}
+  if(k==='r'){say('callchain: '+n.name+' 沒有其他引用');return}
+  if(k==='d')return chain(s.root.dir==='in'?'out':'in',s.root.name);
+  s.i=mv(k,s.i,ns.length);return}
+ if(s.k==='files'){const f=Object.keys(S.files);if(k==='Enter'){const x=f[s.i];go(x,0);return emit('open:'+x)}s.i=mv(k,s.i,f.length);return}
+ if(s.k==='syms'){const l=syms(),x=l[s.i];if(k==='f'){S.prompt={l:'過濾符號: ',v:'',f:v=>{s.q=v;s.i=0;emit('filter')}};return}
+  if(x&&k==='Enter')return disasm(x.n);if(x&&k==='x')return hex(x.addr);if(x&&k==='X')return xref(x.addr);s.i=mv(k,s.i,l.length);return}
+ if(s.k==='asm'){const l=asm(),c=l[s.i];if(k==='Enter'){if(!c.tg)return say('binlens: 這一行沒有 call/jmp 目標');const n=nameAt(c.tg);if(n.includes('@plt'))return say('（'+n+' 在外部函式庫，這個練習不模擬）');const[fn]=n.split('+');disasm(fn);S.side.i=Math.max(0,asm().findIndex(q=>q.addr===c.tg));return emit('follow:'+fn)}
+  if(k==='BS'){const p=S.hist.pop();if(!p)return say('binlens: 沒有可以退回的地方');S.last=null;disasm(p,false);return emit('bback')}
+  if(k==='x')return hex(c.addr);if(k==='X')return xref(c.addr);if(k==='s'){S.side={k:'syms',i:0,q:''};return}s.i=mv(k,s.i,l.length);return}
+ if(s.k==='hex'){if(k==='s'){S.prompt={l:'搜尋 bytes (7f 45 / e8 ?? ?? / "str"): ',v:'',f:hfind};return}
+  if(k==='K'){const g=i=>MEM[s.o-0x1000+i]||0;S.float={k:'hover',t:`0x${hx(s.o)}\nu8      ${g(0)}\nu16 LE  ${g(0)+g(1)*256}\nu32 LE  ${(g(0)+g(1)*256+g(2)*65536+g(3)*16777216)}`};return emit('inspect:'+(s.o-0x1000))}
+  const d={h:-1,Left:-1,l:1,Right:1,j:16,Down:16,k:-16,Up:-16}[k];if(d)s.o=Math.max(0x1000,Math.min(0x1fff,s.o+d))}}
+
+/* ───────── 畫面 ───────── */
+const hl=s=>{let o='';const re=/(\/\*.*?\*\/|"[^"]*"|'[^']*')|\b(int|void|char|static|struct|const|return|if|while|typedef)\b|(#\w+)|(\w+)(?=\()|([^\w"'\/#]+|\w+|.)/g;for(const m of s.matchAll(re))o+=m[1]?`<span class="${m[1][0]==='/'?'o':'s'}">${esc(m[1])}</span>`:m[2]||m[3]?`<span class="k">${esc(m[0])}</span>`:m[4]?`<span class="f">${esc(m[0])}</span>`:esc(m[0]);return o};
+function codeRow(l,r){const on=r===S.row,mi=S.marks.findIndex(m=>m.f===S.file&&m.row===r),m=S.marks[mi];const c=Math.min(S.col,Math.max(0,l.length-1));
+ return `<div class="r${on?' cur':''}" data-r="${r}"><span class="n">${m?`<b>${m.lost?'?':mi+1}▸</b>`:''}${r+1}</span><span class="tx">${on?hl(l.slice(0,c))+`<span class="${S.focus==='code'?'c':''}">${esc(l[c]||' ')}</span>`+hl(l.slice(c+1)):hl(l)||' '}</span>${m&&(m.note||m.lost)?`<span class="vt${m.lost?' w':''}">  ${esc(m.note)}${m.lost?'（可能已失效）':''}</span>`:''}</div>`}
+const rows=(a,i)=>a.map((t,n)=>`<div class="r${n===i?' cur':''}" data-i="${n}">${t}</div>`).join('');
+function side(){const s=S.side;if(!s)return '';let h='',b='';
+ if(s.k==='chain'){h=` ${s.root.name}  [${s.root.dir==='in'?'← 誰呼叫':'→ 呼叫誰'}]\n <CR> 跳 · <Tab> 展開/收合 · r 引用 · d 換方向 · q 關`;const ns=flat(s.root),w=Math.max(...ns.map(n=>nline(n).length-(n.file+':'+(lineOf(n.file,n.t)+1)).length))+2;b=rows(ns.map(n=>{const t=esc(nline(n,w));return n.ref?`<span class="w">${t}</span>`:t}),s.i)}
+ if(s.k==='files'){h=' 檔案樹';b=rows(Object.keys(S.files).map(f=>'  '+esc(f)),s.i)}
+ if(s.k==='out'){h=' 函式大綱';b=rows(FN.filter(f=>DEF[f][0]===S.file).map(f=>'[F] '+f).concat(FN.some(f=>DEF[f][0]===S.file)?[]:['（這個檔沒有函式）']),-1)}
+ if(s.k==='syms'){const l=syms();h=`prog  ·  ${l.length}/${Object.keys(SYM).length} symbols (static)  ·  <CR> 反組譯 · x hex · f 過濾 · q 關`;b=rows(l.map(x=>`${hx(x.addr,16)} T ${String(x.size).padEnd(8)} ${x.n}`),s.i)}
+ if(s.k==='asm'){h=s.view?`prog  ·  0x${hx(SYM[s.fn].addr)} .. 0x${hx(SYM[s.fn].addr+SYM[s.fn].size)}  ·  <CR> 跟著 call 走 · x hex · X xrefs · q 關`:`prog  ·  ${s.fn}  ·  <CR> 跟著 call 走 · <BS> 退回 · x hex · q 關`;b=rows(asm().map(c=>`<span class="dim">  ${hx(c.addr)}:  ${c.by.padEnd(22)}</span>${esc(c.tx)}`),s.i)}
+ if(s.k==='hex'){h=` prog  |  offset 0x${hx(s.o)} (${s.o})`;const r0=Math.max(0x1000,(s.o&~15)-96);b=rows([...Array(15).keys()].map(n=>r0+n*16).filter(o=>o<0x2000).map(o=>{let x='',a='';for(let i=0;i<16;i++){const v=MEM[o+i-0x1000],c=o+i===s.o;x+=(i===8?' ':'')+(c?`<span class="c">${hx(v,2)}</span>`:hx(v,2))+' ';a+=v>31&&v<127?esc(String.fromCharCode(v)):'.'}return `<span class="dim">${hx(o,8)}</span>  ${x} <span class="dim">|${a}|</span>`}),-1)}
+ return `<div class="win side${S.focus==='side'?' on':''}"><div class="hd">${esc(h)}</div>${b}</div>`}
+function float(){
+ if(S.pick){const h=hits().slice(0,12);return `<div class="float"><div class="t">${esc(S.pick.title)}</div><input id="fi" aria-label="搜尋" value="${esc(S.pick.q)}" autocomplete="off">${rows(h.map(x=>esc(x.t)),S.pick.i)||'<div class="dim">沒有符合的結果</div>'}</div>`}
+ const f=S.float;if(f){if(f.k==='hover')return `<div class="float" style="white-space:pre-wrap">${esc(f.t)}</div>`;
+  if(f.k==='marks')return `<div class="float"><div class="t">readtrail: demo</div>${S.marks.length?rows(S.marks.map((m,i)=>{const t=esc(mline(m,i));return m.lost?`<span class="w">${t}</span>`:t}),f.i):'（還沒有軌跡點。游標放在關鍵行，按 :ReadtrailAdd 記第一個）'}<div class="dim">${esc(MARKHELP)}</div></div>`;
+  if(f.k==='help')return `<div class="float"><div class="t">這個視窗能按什麼</div><div class="hint">${(HELP[f.from==='side'?S.side.k:f.from]||HELP.code).map(([a,b])=>`<div><b>${esc(a)}</b> ${esc(b)}</div>`).join('')}</div><div class="dim">q 關</div></div>`;
+  if(f.k==='md')return `<div class="float" style="white-space:pre-wrap"><div class="t">.readtrail.md</div>${esc('# 讀碼軌跡：demo\n\n'+S.marks.map((m,i)=>{const ls=S.files[m.f];return `## ${i+1}. [mark] \`${m.f}:${m.row+1}\`\n${m.note?'\n> '+m.note+'\n':''}\n`+(m.lost?'⚠ 這段程式碼已經變了，下面是當時記下的那一行：\n\n'+m.text:ls.slice(Math.max(0,m.row-1),m.row+2).map((l,n)=>{const r=Math.max(0,m.row-1)+n;return (r===m.row?'>':' ')+String(r+1).padStart(5)+' | '+l}).join('\n'))}).join('\n\n'))}</div>`}
+ if(S.pop){const p=S.pend,list=BIND.filter(b=>b.s.startsWith(p)&&b.s!==p&&(b.k[2]||b.s.length===p.length+1));const seen=new Set();const it=list.filter(b=>p===' '?b.s.length===2:true).map(b=>[b.s.slice(p.length),b.k[1],!b.k[2]]).filter(x=>!seen.has(x[0])&&seen.add(x[0]));
+  return `<div class="float"><div class="t">${esc(p.replace(' ','<leader>'))}</div><div class="hint">${it.map(([a,b,g])=>`<div><b>${esc(a)}</b> ${g?'▸ ':''}${esc(b)}</div>`).join('')}</div><div class="dim">&lt;Esc&gt; 取消 · &lt;BS&gt; 退回上一層</div></div>`}
+ return ''}
+function draw(){const el=$('sim'),keep=document.activeElement===el||el.contains(document.activeElement);
+ el.innerHTML=`<div class="tab"><span>模擬 Neovim</span><span>${esc(S.focus==='code'?'游標在程式碼':'游標在側邊或清單，q 關閉')}</span></div><div class="wins"><div class="win code${S.focus==='code'?' on':''}">${lines().map(codeRow).join('')}</div>${side()}</div>${S.qf?`<div id="qf">${rows(S.qf.map(q=>esc(q.t)),S.qi)}</div>`:''}<div class="st"><span>${esc(S.file)}</span><span>${S.row+1}:${S.col+1}</span></div><div class="cmd">${S.prompt?`<span>${esc(S.prompt.l)}</span><input id="fi" aria-label="${esc(S.prompt.l)}" value="${esc(S.prompt.v)}" autocomplete="off">`:`<span>${esc(S.msg||S.pend.replace(' ','<leader>'))}</span>`}</div>${float()}`;
+ for(const w of el.querySelectorAll('.win,#qf,.float')){const c=w.querySelector('.cur')||w.querySelector('.c');if(c){const a=c.getBoundingClientRect(),b=w.getBoundingClientRect();if(a.bottom>b.bottom)w.scrollTop+=a.bottom-b.bottom+20;else if(a.top<b.top)w.scrollTop-=b.top-a.top+20}}
+ const fi=$('fi');if(fi&&!busy){fi.oninput=()=>{const v=fi.value;if(S.prompt)S.prompt.v=v;else{S.pick.q=v;S.pick.i=0;const p=fi.selectionStart;draw();$('fi').setSelectionRange(p,p)}};if(keep){fi.focus({preventScroll:true});fi.setSelectionRange(fi.value.length,fi.value.length)}}
+ else if(keep)el.focus({preventScroll:true})}
+function after(){check();draw()}
+
+/* ───────── 課程 ───────── */
+const LESSONS=[
+{t:'忘記按鍵怎麼辦',i:'先學這個，其他的就不用背了。Neovim 的「前綴鍵」按下後停一下，畫面會列出接下來能按什麼。這裡的 <leader> 是空白鍵。',s:()=>at('src/server.c','parse_header(c','parse_header'),end:'記住兩件事就好：<leader> 停一下，以及 g?。',st:[
+ {d:'按一下空白鍵，然後停住不動，等提示跳出來。',k:[' '],w:/^popup/,y:'打得快時提示不會出現，不會擋路。'},
+ {d:'看到 callchain 那一組了嗎？按 c 進去，看它底下有什麼。',k:['c'],w:/^popup/,y:'帶 ▸ 的是群組，還可以往下走。'},
+ {d:'先不執行。按 Esc 離開，再按 g? 看「這個視窗現在能按什麼」。',k:['Esc','g','?'],w:/^help/,y:'在呼叫鏈、反組譯等視窗按 g?，列出來的內容會不一樣。'},
+ {d:'按 q 關掉，再按空白鍵和 ? 打開指令面板。',k:['q',' ','?'],w:/^pal$/,y:'連是哪一組都想不起來時用這個。'},
+ {d:'輸入「呼叫了誰」，按 Enter 直接執行。',k:[{t:'呼叫了誰'},'Enter'],w:/^palette/,y:'可以用中文搜尋你想做的事。'}]},
+{t:'查定義，再回得來',i:'讀程式最常做的事：看到一個名字，想知道它是什麼，看完再回到原本的地方。',s:()=>at('src/server.c','parse_header(c','parse_header'),end:'K 看一眼、gd 跳過去、Ctrl-o 回來。迷路時一直按 Ctrl-o 就對了。',st:[
+ {d:'游標在 parse_header 上。按大寫 K，不離開原地看它的型別。',k:['K'],w:/^hover:parse_header/,y:'只想知道參數和回傳值時，這樣最快。'},
+ {d:'想看它怎麼寫的，按 g d 跳到定義。',k:['g','d'],w:/^gd:parse_header/,y:'它在另一個檔案 http.c，畫面已經換過去了。'},
+ {d:'看完了，按 Ctrl-o 回到剛才的位置。',k:['C-o'],w:/^back/,y:'跳了好幾層也能一步一步退回來；Ctrl-i 是再往前。'},
+ {d:'還有哪些地方用到 parse_header？按 g r r 列出來。',k:['g','r','r'],w:/^grr:parse_header/,y:'結果放在下方的 quickfix 清單。'},
+ {d:'用 j 往下移一筆，按 Enter 跳過去。',k:['j','Enter'],w:/^qgo/,y:'游標回到程式碼後，用 ]q 和 [q 就能繼續走完清單。'}]},
+{t:'追出誰呼叫它',i:'「這個函式最後是誰觸發的？」要問的是一整條鏈。callchain 會一次把它展開成樹。',s:()=>at('src/http.c','int parse_header','parse_header'),end:'· 和 ▾ 是真的呼叫，◇ 是只有註冊。看到 ◇ 就去找誰透過那個欄位呼叫。',st:[
+ {d:'游標在 parse_header 上。按空白鍵 c i，問「誰呼叫它」。',k:[' ','c','i'],w:/^chain:in:parse_header/,y:'往右縮一層，就是再往上一層的呼叫者。最後追到 main。'},
+ {d:'用 j 移到 handle_request，按 Enter 跳到呼叫發生的那一行。',k:['j','Enter'],w:/^node:handle_request/,y:'跳到的是「呼叫的那一行」，不是函式開頭。'},
+ {d:'注意第 13 行的 active->read(c, len)：它透過函式指標呼叫，看不出是誰。我們從 read_file 反過來查。按空白鍵 f s，輸入 read_file 再按 Enter。',k:[' ','f','s',{t:'read_file'},'Enter'],w:/^sym:read_file/,y:'f s 是在整個專案裡找函式。'},
+ {d:'按空白鍵 c i，看誰呼叫 read_file。',k:[' ','c','i'],w:/^chain:in:read_file/,y:'dump_file 是真的呼叫。◇ file_ops 只是把函式存進 .read 欄位，之後才會被 active->read() 叫到。'},
+ {d:'用 j 移到 ◇ file_ops，按 Enter 看它在哪裡註冊。',k:['j','j','Enter'],w:/^node:file_ops/,y:'下一步就是找誰用了 ->read，也就是剛才的第 13 行。這一段要自己接，工具沒辦法確定。'}]},
+{t:'把讀過的路記下來',i:'讀到第五個檔案時，通常已經忘了第一個為什麼重要。readtrail 讓你在關鍵的地方留下記號和原因。',s:()=>at('src/server.c','parse_header(c','parse_header'),end:'記號不怕程式碼更新：找得到就跟過去，找不到會標 ⚠，不會默默指錯地方。',st:[
+ {d:'這一行是請求的起點。按空白鍵 r A（大寫），輸入「請求從這裡開始」，按 Enter。',k:[' ','r','A',{t:'請求從這裡開始'},'Enter'],w:/^note/,y:'左邊出現 1▸，行尾顯示你的註記。小寫 a 則是不寫註記、直接記。'},
+ {d:'按 g d 進到 parse_header，用 j 往下三行到 atoi，再按空白鍵 r a 記下來。',k:['g','d','j','j','j',' ','r','a'],w:/^mark:src\/http\.c/,y:'atoi 不檢查錯誤，值得記一筆。'},
+ {d:'按空白鍵 r l 打開清單。',k:[' ','r','l'],w:/^marks/,y:'順序就是你的閱讀順序，可以用大寫 J、K 上下搬。'},
+ {d:'按 q 關掉。現在模擬同事更新了程式碼：點下面的 git pull。',k:['q','PULL'],w:/^pull/,y:'server.c 上面多了三行；http.c 的 atoi 那一行被改寫。'},
+ {d:'再按空白鍵 r l 打開清單，看看兩個記號變成怎樣。',k:[' ','r','l'],w:/^marks/,y:'第一個從第 10 行自動移到第 13 行。第二個那一行已經不存在，所以標 ⚠。'},
+ {d:'按 x 匯出成 markdown 筆記。',k:['x'],w:/^export/,y:'真的用時會存成專案裡的 .readtrail.md，附上程式碼片段。'}]},
+{t:'在大專案裡找東西',i:'剛打開陌生專案，先看它長什麼樣，再用搜尋切進去。這一課的功能來自 example-config.lua 裡搭配的外掛。',s:()=>at('src/main.c','#include'),end:'固定流程：看檔案樹 → 搜尋關鍵字 → 看這個檔的大綱 → 追呼叫鏈 → 記下來。',st:[
+ {d:'按空白鍵 e 打開檔案樹。',k:[' ','e'],w:/^files/,y:'先看檔名猜分工：http 解析協定、file 讀檔、server 是主迴圈。'},
+ {d:'用 j 移到 src/server.c，按 Enter 打開。',k:['j','Enter'],w:/^open:src\/server\.c/},
+ {d:'按空白鍵 a，看這個檔有哪些函式。',k:[' ','a'],w:/^outline/,y:'長檔案先看大綱，再決定從哪個函式讀起。'},
+ {d:'想知道長度上限在哪裡檢查。按空白鍵 f g，輸入 MAX_LEN。',k:[' ','f','g',{t:'MAX_LEN'}],w:/^typed:max_len/i,y:'全文搜尋不需要 LSP，沒設定好的專案也能用。'},
+ {d:'第一筆 if (len > MAX_LEN) 就是檢查的地方，按 Enter 跳過去。想選別筆就用方向鍵。',k:['Enter'],w:/^open:src\/file\.c/,y:'找到了：太長的請求會被截斷，而不是被拒絕。'}]},
+{t:'沒有原始碼時',i:'只有執行檔也能讀。binlens 列出函式、顯示組合語言；hexpeek 看原始位元組。這是反組譯，看到的是組合語言，不會還原成 C。',s:()=>at('src/server.c','int handle_request','handle_request'),end:'C 裡的 active->read() 在這裡是 call [rax+0x8]，同樣看不出目標。原始碼和 binary 卡住的是同一個地方。',st:[
+ {d:'按空白鍵 b l 掛上 binary，打開符號表。',k:[' ','b','l'],w:/^syms/,y:'真的用時打 :BinLens ./prog。每一列是位址、型別、大小、名字。'},
+ {d:'用 j 移到 handle_request，按 Enter 反組譯。',k:['j','Enter'],w:/^asm:handle_request/,y:'左邊是位址和機器碼，右邊是指令。'},
+ {d:'用 j 往下走到 call … <parse_header> 那一行，按 Enter 跟進去。',k:['j','j','j','j','j','Enter'],w:/^follow:parse_header/,y:'跟原始碼的 gd 是同一個感覺。'},
+ {d:'按 Backspace 退回 handle_request。',k:['BS'],w:/^bback/},
+ {d:'按大寫 X，看誰呼叫這個函式的第一行。',k:['X'],w:/^xref:handle_request/,y:'只有 server_loop 一個。在清單按 Enter 會停在那條 call 上。'},
+ {d:'按 Enter 跳過去，再按 x 看這條指令的原始位元組。',k:['Enter','x'],w:/^hex/,y:'e8 就是 call 指令，後面四個位元組是距離。'},
+ {d:'按 s 搜尋位元組，輸入 81 fe ?? ?? 00 00，按 Enter。?? 代表任何值都可以。',k:['s',{t:'81 fe ?? ?? 00 00'},'Enter'],w:/^hfind/,y:'81 fe 是「拿 esi 和一個數字比較」，也就是 len > MAX_LEN 那一行。'},
+ {d:'數字從第三個位元組開始。用 l 往右兩格，按 K 解讀。',k:['l','l','K'],w:/^inspect:/,y:'u32 LE 是 4096，正好是 MAX_LEN。'}]},
+{t:'自己走一次',i:'沒有按鍵提示了。問題：使用者送來的長度，最後會不會傳進 read()？忘了就用空白鍵或 g? 查，真的卡住再看提示。',s:()=>at('src/main.c','int main(','main'),end:'你走完整條線了：長度由 atoi 解析、經過 active->read() 傳進 read_file()，大於上限會被截斷，負數則在前面就擋掉。',free:1,st:[
+ {d:'找到 parse_header 這個函式，把游標移到它的定義。',k:[' ','f','s',{t:'parse_header'},'Enter'],w:/^(sym|gd):parse_header/,y:'搜尋、檔案樹、跳定義都可以。'},
+ {d:'找出誰呼叫 parse_header，並跳到那一行。',k:[' ','c','i','j','Enter'],w:/^(node:handle_request|qgo)/,y:'回傳值存進 len，小於 0 會提早離開。'},
+ {d:'在這裡留一個有註記的記號，寫下你的發現。',k:[' ','r','A',{t:'len 來自使用者'},'Enter'],w:/^note/},
+ {d:'len 接著交給 active->read()。打開 read_file 的呼叫鏈，確認它就是被註冊進 .read 的函式。',k:[' ','f','s',{t:'read_file'},'Enter',' ','c','i'],w:/^chain:in:read_file/,y:'看到 ◇ file_ops: .read = read_file，就接起來了。'},
+ {d:'把整條軌跡匯出成筆記。',k:['q',' ','r','x'],w:/^export/}]}];
+
+const KN={' ':'空白鍵',Enter:'Enter',Esc:'Esc',BS:'Backspace',Tab:'Tab','C-o':'Ctrl-o','C-i':'Ctrl-i',Down:'↓',PULL:'git pull'};
+function check(){const st=LESSONS[L].st[T];const e=evs;evs=[];if(!st||busy&&!busy.last)return;if(e.some(x=>st.w.test(x)))advance()}
+function advance(){const y=LESSONS[L].st[T].y;T++;showHint=false;snap=structuredClone(clean());if(T>=LESSONS[L].st.length){prog.add(L);save()}panel(y)}
+const clean=()=>{const p=S.pick,q=S.prompt;S.pick=null;S.prompt=null;const c=structuredClone(S);S.pick=p;S.prompt=q;if(p)c.repick=p.title;return c};
+function panel(y){const l=LESSONS[L],st=l.st[T],n=l.st.length;
+ $('lt').textContent=`第 ${L+1} 課：${l.t}`;$('li').textContent=l.i;$('pb').style.width=100*T/n+'%';
+ $('step').hidden=!st;$('done').hidden=!!st;$('demo').hidden=!st;$('hintb').hidden=!st||!l.free||showHint;
+ if(st){$('sn').textContent=`步驟 ${T+1} / ${n}`;$('sd').textContent=st.d;$('why').textContent=y?'剛才：'+y:'';
+  $('sk').innerHTML=l.free&&!showHint?'':st.k.map((k,i)=>`<button type="button" data-k="${i}">${esc(k.t?'輸入「'+k.t+'」':KN[k]||k)}</button>`).join('')}
+ else{$('dt').textContent=(y?y+' ':'')+l.end;$('next').textContent=L<6?'下一課：'+LESSONS[L+1].t:'回到第 1 課'}
+ $('nav').innerHTML=LESSONS.map((x,i)=>`<li><button type="button" data-l="${i}" class="${prog.has(i)?'d':''}" aria-current="${i===L}">${i+1}. ${esc(x.t)}</button></li>`).join('');
+ $('thread').style.strokeDashoffset=100-100*prog.size/7}
+function load(i){clearTimeout(popT);L=i;T=0;showHint=false;evs=[];S=fresh();LESSONS[i].s();snap=structuredClone(clean());panel();draw()}
+function feed(k){if(k==='PULL'){pull();return after()}if(k.t){if(S.prompt)S.prompt.v=k.t;else if(S.pick){S.pick.q=k.t;S.pick.i=0;emit('typed:'+k.t)}return after()}press(k)}
+async function demo(){if(busy)return;const l=L,st=LESSONS[L].st[T];if(!st)return;busy={last:false};const s=structuredClone(snap),rp=s.repick;delete s.repick;
+ // 選單裡有函式，不能複製；上一步停在選單就重新打開它
+ clearTimeout(popT);S=s;if(rp){KEYS.find(k=>k[2]&&k[2].toString().includes("'"+rp+"'"))[2]();if(LESSONS[L].st[T-1]){const p=LESSONS[L].st[T-1].k.at(-1);if(p.t)S.pick.q=p.t}}evs=[];draw();
+ const wait=ms=>new Promise(r=>setTimeout(r,window.FAST?0:ms));
+ for(let i=0;i<st.k.length;i++){await wait(420);if(l!==L){busy=false;return}busy.last=i===st.k.length-1;feed(st.k[i])}
+ if(S.pend){await new Promise(r=>setTimeout(r,330))}
+ busy=false;draw()}
+
+/* ───────── 事件 ───────── */
+const CODEK={Space:' ',Slash:'/',BracketLeft:'[',BracketRight:']'};
+function norm(e){const m={Escape:'Esc',Backspace:'BS',ArrowDown:'Down',ArrowUp:'Up',ArrowLeft:'Left',ArrowRight:'Right',Enter:'Enter',Tab:'Tab'}[e.key];if(m)return m;
+ let k=e.key;if(k.length!==1||k.charCodeAt(0)>126){k=/^Key/.test(e.code)?(e.shiftKey?e.code[3]:e.code[3].toLowerCase()):e.code==='Slash'&&e.shiftKey?'?':CODEK[e.code]}  // 中文輸入法開著也能按
+ if(!k)return null;if(e.ctrlKey)return /^[oinpw]$/i.test(k)?'C-'+k.toLowerCase():null;return k}
+let lastEsc=0;
+$('sim').addEventListener('keydown',e=>{if(busy||e.metaKey||e.altKey)return;const inp=e.target.id==='fi';
+ if(inp){if(e.isComposing||e.keyCode===229)return;if(!['Enter','Escape','ArrowDown','ArrowUp'].includes(e.key)&&!(e.ctrlKey&&/^[np]$/.test(e.key)))return}
+ const k=norm(e);if(!k)return;if(k==='Tab'&&!(S.focus==='side'&&S.side.k==='chain'))return;
+ if(k==='Esc'){if(Date.now()-lastEsc<500&&S.focus==='code')$('sim').blur();lastEsc=Date.now()}
+ e.preventDefault();press(k)});
+$('sim').addEventListener('input',()=>{if(S.pick){emit('typed:'+S.pick.q);check()}});
+$('sim').addEventListener('click',e=>{const r=e.target.closest('.code .r');if(r&&!S.pick&&!S.prompt){S.focus='code';S.row=+r.dataset.r;const t=r.querySelector('.tx').getBoundingClientRect(),l=lines()[S.row];S.col=Math.max(0,Math.min(l.length-1,Math.floor((e.clientX-t.left)/(t.width/Math.max(1,l.length)))));S.pend='';S.pop=false;draw()}
+ if(!$('fi'))$('sim').focus({preventScroll:true});else $('fi').focus({preventScroll:true})});
+$('sk').onclick=e=>{const b=e.target.closest('button');if(!b||busy)return;feed(LESSONS[L].st[T].k[+b.dataset.k])};
+$('nav').onclick=e=>{const b=e.target.closest('button');if(b)load(+b.dataset.l)};
+$('next').onclick=()=>{load((L+1)%7);$('sim').focus({preventScroll:true})};
+$('demo').onclick=demo;$('redo').onclick=()=>load(L);$('hintb').onclick=()=>{showHint=true;panel()};
+$('start').onclick=()=>{$('lab').scrollIntoView();$('sim').focus({preventScroll:true})};
+
+/* ───────── 迷宮：七圈，一課一圈 ───────── */
+{const pt=(r,a)=>[200+r*Math.cos(a),200+r*Math.sin(a)].map(v=>v.toFixed(1)).join(' '),G=.3,top=-Math.PI/2;let w='',t='M200 2';
+ for(let i=0;i<7;i++){const R=190-i*24,m=R-12,cw=i%2===0,a=top+(cw?G:-G),b=top+(cw?-G:G)+(cw?2:-2)*Math.PI;
+  const gate=i===0?top:top+(i%2?-G:G)*1,h=15/R;w+=`M${pt(R,gate+h)}A${R} ${R} 0 1 1 ${pt(R,gate-h)}`;
+  if(i===0)t+=`L${pt(m,top)}A${m} ${m} 0 0 1 ${pt(m,a)}`;else t+=`L${pt(m,a)}`;
+  t+=`A${m} ${m} 0 1 ${cw?1:0} ${pt(m,b)}`}
+ $('maze').innerHTML=`<circle cx="200" cy="200" r="196" fill="#0a4a82"/><path d="${w}" fill="none" stroke="#bfe0f7" stroke-width="5" stroke-linecap="round"/><path d="${t}" fill="none" stroke="#ffffff" stroke-opacity=".16" stroke-width="5"/><path id="thread" d="${t}" pathLength="100" fill="none" stroke="#ff4b57" stroke-width="6" stroke-linejoin="round" stroke-dasharray="100" stroke-dashoffset="100"/><circle cx="200" cy="200" r="17" fill="#ff4b57"/><circle cx="195" cy="194" r="5" fill="#ffc0c5"/>`}
+
+const EXTRA=[['K','看型別與說明，不離開原地'],['Ctrl-o / Ctrl-i','往回 / 往前一個位置'],['gri / grt','跳到實作 / 型別定義'],['<leader>k','速查表選單'],['<leader>K','常駐速查側欄，跟著視窗換內容'],['<leader>rn','改這個記號的註記'],['<leader>hh','用 hex 檢視打開這個檔'],['<leader>bt','binary 裡的字串清單，Enter 跳到它的 hex'],...HELP.chain.map(([a,b])=>['呼叫鏈視窗 '+a,b]),...HELP.asm.map(([a,b])=>['反組譯視窗 '+a,b])];
+const table=()=>{const q=$('find').value.trim().toLowerCase();$('kt').innerHTML=[...KEYS.filter(k=>k[2]).map(k=>[k[0],k[1]]),...EXTRA].filter(r=>r.join(' ').toLowerCase().includes(q)).map(r=>`<tr><td><kbd>${esc(r[0])}</kbd></td><td>${esc(r[1])}</td></tr>`).join('')||'<tr><td colspan="2">沒有符合的按鍵，換個說法試試。</td></tr>'};
+$('find').oninput=table;table();
+const first=[0,1,2,3,4,5,6].find(i=>!prog.has(i));load(first??0);
+}
+</script>
+</body>
+</html>
