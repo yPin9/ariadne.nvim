@@ -176,6 +176,17 @@ T.ok(n > 0, "strings 灌了 " .. n .. " 筆進 quickfix")
 T.match(vim.fn.getqflist({ title = 1 }).title, "binlens strings", "quickfix title")
 T.match(vim.fn.getqflist()[1].text, "^0x%x+", "每筆帶檔案 offset")
 
+local hp = require("hexpeek")
+local ok_jumps = 0
+for i, q in ipairs(vim.fn.getqflist()) do
+  vim.cmd("silent cc " .. i)
+  if hp.cursor_offset() == tonumber(q.text:match("^0x(%x+)"), 16) then ok_jumps = ok_jumps + 1 end
+end
+T.eq(ok_jumps, n, "每一條字串都跳到它的 hex")
+bl.target = nil
+T.eq((bl.attach(nil) or {}).path, small, "在跳過去的 hex 畫面裡 :BinLens 認得是哪個檔")
+vim.cmd("enew")
+
 ---------------------------------------------------------------- xrefs
 
 local all = disasm.parse(require("binlens.tools").run("objdump", { "-d", "-C", "-M", "intel", "-w", small }))

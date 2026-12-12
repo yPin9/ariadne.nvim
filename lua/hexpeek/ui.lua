@@ -1,6 +1,8 @@
 -- hexpeek.ui — hex buffer、winbar 即時 offset、解讀浮動視窗
 local hp = require("hexpeek")
+local B = require("hexpeek.bytes")
 local inspect = require("hexpeek.inspect")
+local magic = require("hexpeek.magic")
 
 local M = {}
 
@@ -24,6 +26,14 @@ function M.render(buf)
   vim.bo[buf].modified = false
 end
 
+local function set_win_options(win)
+  vim.wo[win].wrap = false
+  vim.wo[win].number = false
+  vim.wo[win].relativenumber = false
+  vim.wo[win].cursorline = true
+  vim.wo[win].winbar = "%{%v:lua.require'hexpeek.ui'.winbar()%}"
+end
+
 function M.open(st)
   local buf = vim.api.nvim_create_buf(true, true)
   local name = "hexpeek://" .. st.path
@@ -37,17 +47,32 @@ function M.open(st)
 
   vim.api.nvim_set_current_buf(buf)
   M.render(buf)
-
-  local win = vim.api.nvim_get_current_win()
-  vim.wo[win].wrap = false
-  vim.wo[win].number = false
-  vim.wo[win].relativenumber = false
-  vim.wo[win].cursorline = true
-  vim.wo[win].winbar = "%{%v:lua.require'hexpeek.ui'.winbar()%}"
+  set_win_options(vim.api.nvim_get_current_win())
 
   if hp.config.keymaps then M.set_keymaps(buf) end
   vim.api.nvim_buf_set_extmark(buf, vim.api.nvim_create_namespace("hexpeek"), 0, 0, {})
   return buf
+end
+
+--- 填滿 hexpeek-at://0x<頁首>/<path>（quickfix 跳過來時由 BufReadCmd 呼叫）
+function M.load_page(buf)
+  local base, path = vim.api.nvim_buf_get_name(buf):match("^hexpeek%-at://0x(%x+)/(.+)$")
+  local size = path and B.size(path)
+  if not size then
+    vim.notify("hexpeek: 讀不到 " .. tostring(path), vim.log.levels.ERROR)
+    return
+  end
+  hp.states[buf] = {
+    path = path, size = size, base = tonumber(base, 16), info = magic.detect(path), fixed = true,
+  }
+  M.render(buf)
+  vim.bo[buf].buftype = "nofile"
+  vim.bo[buf].swapfile = false
+  vim.bo[buf].bufhidden = "unload"   -- 回來時重讀，patch 過的內容才會是新的
+  vim.bo[buf].filetype = "hexpeek"
+  local win = vim.fn.bufwinid(buf)
+  if win ~= -1 then set_win_options(win) end
+  if hp.config.keymaps then M.set_keymaps(buf) end
 end
 
 --- 游標位元組的多型別解讀（浮動視窗）

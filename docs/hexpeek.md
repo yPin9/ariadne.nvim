@@ -37,7 +37,7 @@ u8/i8/bits/u16/u32/u64/f32/f64（含大小端）與字串解讀。
 | `:HexFind 7f 45 4c 46` | 搜尋位元組 |
 | `:HexFind e8 ?? ?? ?? ??` | `??` 是萬用位元組（signature 掃描） |
 | `:HexFind "/bin/sh"` | 搜字串 |
-| `:HexFindAll <pattern>` | 所有命中灌進 quickfix |
+| `:HexFindAll <pattern>` | 所有命中灌進 quickfix；`<CR>` 或 `]q` 跳到那個位元組 |
 | `:HexInfo` | 檔案格式資訊（ELF header 等） |
 | `:HexInspect` | 解讀游標位元組 |
 | `:HexPatch 0x1f6 90 90` | 改寫位元組（預設先備份 `.bak`） |

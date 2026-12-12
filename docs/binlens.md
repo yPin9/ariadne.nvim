@@ -41,7 +41,7 @@ binlens 把這串搬進 nvim：
 | `:BinDisasm <符號 \| 0x位址>` | 反組譯 |
 | `:BinSections` | section 表（含位址與檔案 offset） |
 | `:BinHeader` | ELF header |
-| `:BinStrings [最小長度]` | strings 灌 quickfix（帶檔案 offset 與虛擬位址） |
+| `:BinStrings [最小長度]` | strings 灌 quickfix（帶檔案 offset 與虛擬位址）；`<CR>` 或 `]q` 跳到它的 hex |
 | `:BinXrefs <符號 \| 0x位址>` | 誰 call/jmp 到這裡；quickfix 裡 `<CR>` 或 `]q` 直接跳到那條指令的反組譯 |
 | `:BinHex <符號 \| 0x位址>` | 位址換算成檔案 offset 並跳進 hexpeek |
 

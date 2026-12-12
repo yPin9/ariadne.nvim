@@ -20,6 +20,8 @@
 
 - **xrefs 的 quickfix 跳得到地方了**：原本每一筆都指向 binary 的第 1 行，
   現在 `<CR>`、`]q` 會打開呼叫者的反組譯，游標停在那條 call/jmp 上。
+- **`:BinStrings` 與 `:HexFindAll` 的 quickfix 也跳得到地方了**：
+  `<CR>`、`]q` 會打開 hex 檢視，游標停在那個位元組上，不再打開原始 binary。
 - keyhint 更新提示視窗時，在 Neovim 0.11 上因 `noautocmd` 報錯。
 
 ### 移除

@@ -26,7 +26,7 @@ M.history = {}
 function M.attach(path)
   path = path and vim.fn.expand(path) or vim.api.nvim_buf_get_name(0)
   -- hexpeek 的 buffer 名字是 hexpeek://<path>，順手接過來
-  path = path:gsub("^hexpeek://", "")
+  path = path:gsub("^hexpeek://", ""):gsub("^hexpeek%-at://0x%x+/", "")
   if path == "" or vim.fn.filereadable(path) == 0 then
     vim.notify("binlens: 讀不到檔案 " .. path, vim.log.levels.ERROR)
     return nil
@@ -179,7 +179,15 @@ function M.header_view()
     vim.fn.fnamemodify(t.path, ":t") .. "  ·  ELF header  ·  q 關", lines, { filetype = "binlens" })
 end
 
---- strings -t x 灌進 quickfix；text 帶檔案 offset
+--- quickfix 只顯示 text：檔名是 binlens://asm/… 之類的內部名稱，印出來只會把畫面塞滿
+local function qf_text(info)
+  local items = vim.fn.getqflist({ id = info.id, items = 1 }).items
+  local out = {}
+  for i = info.start_idx, info.end_idx do out[#out + 1] = items[i].text end
+  return out
+end
+
+--- strings -t x 灌進 quickfix；text 帶檔案 offset，跳過去是那個字串的 hex
 function M.strings_qf(minlen)
   local t = M.require_target()
   if not t then return 0 end
@@ -188,20 +196,23 @@ function M.strings_qf(minlen)
     vim.notify("binlens: " .. tostring(err), vim.log.levels.ERROR)
     return 0
   end
+  local has_hex, hp = pcall(require, "hexpeek")
   local items = {}
   for _, l in ipairs(lines) do
     local off, s = l:match("^%s*(%x+)%s(.*)$")
     if off then
       local o = tonumber(off, 16)
       local addr = elf.offset_to_addr(t.sections, o)
-      items[#items + 1] = {
-        filename = t.path,
-        lnum = 1,
-        text = string.format("0x%08x%s  %s", o, addr and string.format(" (va 0x%x)", addr) or "", s),
-      }
+      local item = has_hex and hp.qf_pos(t.path, o) or { filename = t.path, lnum = 1 }
+      item.text = string.format("0x%08x%s  %s", o, addr and string.format(" (va 0x%x)", addr) or "", s)
+      items[#items + 1] = item
     end
   end
-  vim.fn.setqflist({}, " ", { title = "binlens strings: " .. vim.fn.fnamemodify(t.path, ":t"), items = items })
+  vim.fn.setqflist({}, " ", {
+    title = "binlens strings: " .. vim.fn.fnamemodify(t.path, ":t"),
+    items = items,
+    quickfixtextfunc = qf_text,
+  })
   return #items
 end
 
@@ -236,14 +247,6 @@ function M.xrefs(addr)
       }
     end
   end
-  return out
-end
-
---- quickfix 只顯示 text：檔名是 binlens://asm/…，印出來只會把畫面塞滿
-local function qf_text(info)
-  local items = vim.fn.getqflist({ id = info.id, items = 1 }).items
-  local out = {}
-  for i = info.start_idx, info.end_idx do out[#out + 1] = items[i].text end
   return out
 end
 

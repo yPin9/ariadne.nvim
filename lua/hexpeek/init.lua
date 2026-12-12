@@ -84,6 +84,14 @@ function M.goto_offset(offset, buf)
   end
   local base = page_base(offset)
   local ui = require("hexpeek.ui")
+  if base ~= st.base and st.fixed then
+    -- quickfix 的位置是照這一頁算的，不能在原地換頁，改開一般的 hex 檢視
+    local nbuf = M.open(st.path)
+    if not nbuf then return false end
+    local nst = M.states[nbuf]
+    nst.pattern, nst.pattern_spec = st.pattern, st.pattern_spec
+    buf, st = nbuf, nst
+  end
   if base ~= st.base then
     st.base = base
     ui.render(buf)
@@ -147,7 +155,34 @@ function M.find_next(buf)
   return hit
 end
 
---- 所有命中灌進 quickfix（用行號當 offset 的代理，text 寫真正的 offset）
+--- offset 對應的 quickfix 位置。每一頁一個 buffer（hexpeek-at://0x<頁首>/<path>），
+--- 跳過去時才由 BufReadCmd 讀檔（見 ui.load_page）。binlens 的 strings 也用這個。
+--- 用 pattern 不用 lnum：載入時填內容算是「插入行」，nvim 會跟著把 quickfix 的 lnum 往後推。
+function M.qf_pos(path, offset)
+  local base = page_base(offset)
+  local row, col = dump.pos_of_offset(base, offset, M.dump_opts())
+  return {
+    filename = string.format("hexpeek-at://0x%x/%s", base, vim.fn.fnamemodify(path, ":p")),
+    pattern = string.format([[^%08x .*\zs\%%%dc.]], base + row * M.config.width, col + 1),
+  }
+end
+
+--- quickfix 只顯示 text（裡面已經有真正的 offset），不印內部檔名
+function M.qf_text(info)
+  local items = vim.fn.getqflist({ id = info.id, items = 1 }).items
+  local out = {}
+  for i = info.start_idx, info.end_idx do out[#out + 1] = items[i].text end
+  return out
+end
+
+vim.api.nvim_create_autocmd("BufReadCmd", {
+  group = vim.api.nvim_create_augroup("hexpeek_at", { clear = true }),
+  pattern = "hexpeek-at://*",
+  nested = true,      -- 讓 filetype=hexpeek 觸發得了 FileType
+  callback = function(ev) require("hexpeek.ui").load_page(ev.buf) end,
+})
+
+--- 所有命中灌進 quickfix
 function M.find_all_qf(spec, buf)
   buf = buf or vim.api.nvim_get_current_buf()
   local st = M.states[buf]
@@ -163,13 +198,11 @@ function M.find_all_qf(spec, buf)
     local ctx = B.read(st.path, off, math.min(#pat + 4, 16)) or ""
     local hex = {}
     for i = 1, #ctx do hex[i] = string.format("%02x", ctx:byte(i)) end
-    items[#items + 1] = {
-      filename = st.path,
-      lnum = math.floor(off / M.config.width) + 1,
-      text = string.format("0x%08x  %s", off, table.concat(hex, " ")),
-    }
+    local item = M.qf_pos(st.path, off)
+    item.text = string.format("0x%08x  %s", off, table.concat(hex, " "))
+    items[#items + 1] = item
   end
-  vim.fn.setqflist({}, " ", { title = "hexpeek: " .. spec, items = items })
+  vim.fn.setqflist({}, " ", { title = "hexpeek: " .. spec, items = items, quickfixtextfunc = M.qf_text })
   return #items
 end
 

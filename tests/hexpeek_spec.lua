@@ -162,6 +162,40 @@ T.ok(n >= 1, "find_all 灌進 quickfix（" .. n .. " 筆）")
 T.match(vim.fn.getqflist({ title = 1 }).title, "hexpeek", "quickfix title")
 T.match(vim.fn.getqflist()[1].text, "^0x%x+  45 4c 46", "quickfix 顯示 offset 與命中位元組")
 
+---------------------------------------------------------------- quickfix 跳轉
+
+-- 兩個命中在第 0 頁、一個在第 2 頁
+local paged = write_bin("有 空格.bin", string.rep("\x00", 0x23) .. "MARK" .. string.rep("\x00", 0x100) ..
+  "MARK" .. string.rep("\x00", 0x2000) .. "MARK")
+local want = { 0x23, 0x127, 0x212b }
+hp.open(paged)
+T.eq(hp.find_all_qf('"MARK"'), 3, "三個命中")
+local got = {}
+for i = 1, 3 do
+  vim.cmd("silent cc " .. i)
+  got[i] = hp.cursor_offset()
+end
+T.eq(got, want, "每個命中都跳到那個位元組")
+T.eq(vim.bo.filetype, "hexpeek", "跳過去的是 hex 畫面")
+
+vim.cmd("copen")
+T.match(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1], "^0x00000023  4d 41", "quickfix 視窗只顯示 offset 與位元組")
+vim.api.nvim_win_set_cursor(0, { 2, 0 })
+vim.api.nvim_feedkeys(vim.keycode("<CR>"), "xt", false)
+T.eq(hp.cursor_offset(), 0x127, "quickfix 裡按 <CR> 也到得了")
+vim.cmd("cclose")
+
+hp.page(1)
+T.eq(hp.cursor_offset(), 0x1000, "跳過去之後仍然可以換頁")
+vim.cmd("silent cc 1")
+T.eq(hp.cursor_offset(), 0x23, "換過頁再跳，位置還是對的")
+
+hp.patch(0x23, "90")
+vim.cmd("silent cc 3")
+vim.cmd("silent cc 1")
+T.match(vim.api.nvim_get_current_line(), "90 41 52 4b", "patch 後跳回來看到的是新內容")
+vim.cmd("buffer " .. buf)
+
 ---------------------------------------------------------------- 資訊面板
 
 local ilines = hp.info_lines(hp.state(buf))
