@@ -81,7 +81,9 @@ require("readtrail").setup({
 ## 資料存哪
 
 `stdpath("data")/readtrail/<專案名>-<hash>.json`，一個專案一份（專案根 = 往上找到的 `.git`，
-沒有就用 cwd）。原子寫入（先寫 `.tmp` 再 rename），中途當掉不會壞檔。
+沒有就用 cwd）。原子寫入（先寫暫存檔再 rename），中途當掉不會壞檔。
+同一個專案開好幾個 nvim 時，存檔前會先併進別人的改動，不會互相蓋掉；開清單時就看得到。
+檔案萬一讀不懂，會另存成 `….json.corrupt-<時間>` 並警告，不會被新的蓋掉。
 軌跡不會混進你的 repo，除非你自己 `:ReadtrailExport` 產出 markdown。
 
 ## 匯出長什麼樣

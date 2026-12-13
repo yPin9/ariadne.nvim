@@ -143,6 +143,7 @@ keyhint 綁的鍵位 ~
 資料存哪 ~
     stdpath("data")/readtrail/<專案名>-<hash>.json，一個專案一份（專案根 = 往上
     找到的 .git，沒有就用 cwd）。原子寫入，中途當掉不會壞檔。
+    多個 nvim 同時開會合併，不會互相蓋掉；讀不懂的檔案另存成 .corrupt-<時間>。
 
 ==============================================================================
 4. callchain — 呼叫鏈                  *ariadne-callchain* *callchain*
@@ -223,7 +224,7 @@ keyhint 綁的鍵位 ~
                                                                *:HexInspect*
 :HexInspect             解讀游標所在位元組
                                                                  *:HexPatch*
-:HexPatch {offset} {bytes...}   改寫位元組，預設先備份 <file>.bak
+:HexPatch {offset} {bytes...}   改寫位元組，預設先備份 <file>.bak（已存在就用 .bak.1 …）
                                                                 *:HexReload*
 :HexReload              patch 之後重新讀檔
 

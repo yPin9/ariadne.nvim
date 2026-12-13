@@ -103,6 +103,10 @@ end
 
 --- 核對全部的點（清單、quickfix、匯出之前用）。沒開的檔案直接讀磁碟
 function M.check()
+  if M.config.auto_save then
+    local ok, err = store.pull(M.state())      -- 別的 nvim 記的點也要看得到
+    if not ok then vim.notify("readtrail: " .. tostring(err), vim.log.levels.ERROR) end
+  end
   local dirty, cache = false, {}
   for _, e in ipairs(M.state().entries) do
     local path = M.abspath(e.file)
@@ -145,22 +149,22 @@ function M.refresh(buf)
 
   local lines = not vim.bo[buf].modified and vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   local dirty, at = false, {}
-  for i, e in ipairs(st.entries) do
+  for _, e in ipairs(st.entries) do
     if e.file == rel then
       if lines then
         dirty = verify(e, lines) or dirty
-        at[i] = e.lnum
+        at[e] = e.lnum
       else
-        at[i] = live_lnum(buf, e)
+        at[e] = live_lnum(buf, e)
       end
     end
   end
-  if dirty then persist() end
+  if dirty then persist() end       -- 可能會併進別的 nvim 的點，所以 at 的 key 用 entry 不用索引
 
   vim.api.nvim_buf_clear_namespace(buf, M.ns, 0, -1)
   local total = vim.api.nvim_buf_line_count(buf)
   for i, e in ipairs(st.entries) do
-    if at[i] and at[i] <= total then
+    if at[e] and at[e] <= total then
       local lost = M.is_stale(e)
       local opts = { id = id_of(e), right_gravity = false }
       if M.config.sign.enable then
@@ -172,7 +176,7 @@ function M.refresh(buf)
         opts.virt_text = { { "  " .. note, lost and "WarningMsg" or "Comment" } }
         opts.virt_text_pos = "eol"
       end
-      pcall(vim.api.nvim_buf_set_extmark, buf, M.ns, at[i] - 1, 0, opts)
+      pcall(vim.api.nvim_buf_set_extmark, buf, M.ns, at[e] - 1, 0, opts)
     end
   end
 end
@@ -214,6 +218,14 @@ function M.sync(buf)
 end
 
 ---------------------------------------------------------------- 主要操作
+
+--- 存檔可能併進別的 nvim 的點，索引要重新找
+local function index_of(e)
+  for i, x in ipairs(M.state().entries) do
+    if x == e then return i end
+  end
+  return nil
+end
 
 --- 記一個點。opts: { note, tag, file, lnum, col, text }（後面幾個給程式/測試用）
 function M.add(opts)
@@ -257,7 +269,7 @@ function M.add(opts)
   table.insert(st.entries, e)
   persist()
   if not opts.file then M.refresh() end
-  return #st.entries, e
+  return index_of(e), e
 end
 
 function M.remove(i)
@@ -291,10 +303,11 @@ function M.move(i, delta)
   local st = M.state()
   local j = i + delta
   if not st.entries[i] or not st.entries[j] then return nil end
-  st.entries[i], st.entries[j] = st.entries[j], st.entries[i]
+  local e = st.entries[i]
+  st.entries[i], st.entries[j] = st.entries[j], e
   persist()
   M.refresh_all()
-  return j
+  return index_of(e)
 end
 
 function M.clear()

@@ -107,7 +107,25 @@ end
 
 ---------------------------------------------------------------- patch
 
---- 把 bytes（陣列，不可含萬用）寫進 path 的 offset。預設先備份成 <path>.bak
+local patched = {}   -- path -> 我們上次 patch 完的樣子（大小 + mtime）
+
+local function stamp(path)
+  local st = vim.uv.fs_stat(path)
+  return st and string.format("%d:%d:%d", st.size, st.mtime.sec, st.mtime.nsec) or nil
+end
+
+--- 備份檔名：已經存在的備份一律不覆蓋，改用 .bak.1、.bak.2 …
+local function backup_path(path)
+  local p, i = path .. ".bak", 0
+  while vim.uv.fs_stat(p) do
+    i = i + 1
+    p = path .. ".bak." .. i
+  end
+  return p
+end
+
+--- 把 bytes（陣列，不可含萬用）寫進 path 的 offset。預設先備份成 <path>.bak。
+--- 連續 patch 同一個檔只備份第一次；檔案在中間被別人改過（重新編譯之類）才會再備份一份。
 function M.patch(path, offset, pat, opts)
   opts = opts or {}
   local size = M.size(path)
@@ -120,18 +138,11 @@ function M.patch(path, offset, pat, opts)
   end
 
   local backup
-  if opts.backup ~= false then
-    backup = path .. ".bak"
-    local src = io.open(path, "rb")
-    local dst = io.open(backup, "wb")
-    if not (src and dst) then
-      if src then src:close() end
-      if dst then dst:close() end
-      return nil, "備份失敗"
-    end
-    dst:write(src:read("*a"))
-    src:close()
-    dst:close()
+  local key = vim.uv.fs_realpath(path) or path
+  if opts.backup ~= false and not (patched[key] and patched[key] == stamp(path)) then
+    backup = backup_path(path)
+    local ok, err = vim.uv.fs_copyfile(path, backup, { excl = true })
+    if not ok then return nil, "備份失敗，沒有動原檔：" .. tostring(err) end
   end
 
   local fd, err = io.open(path, "r+b")
@@ -141,6 +152,8 @@ function M.patch(path, offset, pat, opts)
   for i, b in ipairs(pat) do buf[i] = string.char(b) end
   fd:write(table.concat(buf))
   fd:close()
+  -- 沒備份過的檔案不記，之後打開備份選項時才會真的備份
+  if backup or patched[key] then patched[key] = stamp(path) end
   return { offset = offset, len = #pat, backup = backup }
 end
 

@@ -212,6 +212,63 @@ T.eq(loc.find({ lnum = 6, text = "int beta(int x) {" }, V2), 12, "舊資料：�
 T.eq(loc.find({ lnum = 8, text = "return 0;" }, V2), nil, "舊資料：到處都有的行不亂猜")
 T.eq(loc.find({ lnum = 8, text = "return 0;" }, V1), 8, "舊資料：原地沒變就維持")
 
+---------------------------------------------------------------- 兩個 nvim 同時開
+
+rt.clear()
+vim.cmd("silent! %bwipeout!")
+T.write_file(src, V1)
+local store = require("readtrail.store")
+local function notes(list) return vim.tbl_map(function(e) return e.note end, list) end
+for i, n in ipairs({ "一", "二", "三" }) do rt.add({ file = src, lnum = i, note = n }) end
+
+local B = store.load(rt.state().root)         -- 另一個 nvim，從同一份檔案開始
+table.insert(B.entries, { file = "src/drift.c", lnum = 6, col = 1, text = "int beta(int x) {", note = "B 加的", tag = "mark" })
+B.entries[2].tag = "key"
+table.remove(B.entries, 3)
+T.ok(store.save(B), "B 存檔")
+
+rt.set_note(2, "二改")                         -- A 還不知道 B 做了什麼
+local disk = store.load(rt.state().root).entries
+T.eq(notes(disk), { "一", "二改", "B 加的" }, "A 存檔後：B 新增的還在、B 刪的沒有復活、A 的修改有寫進去")
+T.eq(disk[2].tag, "key", "同一筆改不同欄位，兩邊都保留")
+
+store.pull(B)
+rt.remove(1)
+B.entries[1].note = "一改"
+store.save(B)
+T.eq(notes(store.load(rt.state().root).entries), { "二改", "B 加的", "一改" }, "A 刪掉、B 同時在改：保留有改的那筆")
+rt.check()
+T.eq(#rt.list(), 3, "開清單時看得到 B 的點")
+rt.move(3, -2)
+rt.move(1, 1)
+store.save(B)
+T.eq(notes(store.load(rt.state().root).entries), notes(rt.list()), "B 沒搬過順序，就不會把 A 搬的打回去")
+rt.clear()
+store.save(B)
+T.eq(#store.load(rt.state().root).entries, 0, "A 清空之後，B 沒改過的點不會復活")
+
+---------------------------------------------------------------- 記號檔壞掉
+
+rt.add({ file = src, lnum = 1, note = "救得回來" })
+local jpath = store.path_for(rt.state().root)
+local raw = T.read_file(jpath)[1]
+T.write_file(jpath, { raw:sub(1, -5) })
+rt.reload()
+rt.add({ file = src, lnum = 2, note = "新的" })
+local aside = vim.fn.glob(jpath .. ".corrupt-*", true, true)
+T.eq(#aside, 1, "壞掉的檔另存在旁邊")
+T.match(T.read_file(aside[1]), "救得回來", "舊內容還在")
+T.match(vim.fn.execute("messages"), "記號檔讀不懂，已另存成", "有警告")
+T.eq(notes(store.load(rt.state().root).entries), { "新的" }, "之後照常使用")
+
+-- 舊版沒有 id 的檔案：兩個 nvim 要認出是同一筆
+T.write_file(jpath, { vim.json.encode({ version = 1, entries = { { file = "src/drift.c", lnum = 1, col = 1, text = V1[1], note = "舊", tag = "mark" } } }) })
+rt.reload()
+local B2 = store.load(rt.state().root)
+rt.set_note(1, "舊改")
+store.save(B2)
+T.eq(notes(store.load(rt.state().root).entries), { "舊改" }, "舊格式不會變成兩筆")
+
 ---------------------------------------------------------------- 清空
 
 rt.clear()
