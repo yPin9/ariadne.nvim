@@ -22,8 +22,13 @@
   函式指標 / callback 標成 `◇` 並附上那一行原始碼，不再混在 caller 裡（C/C++）
   或完全看不到（Python）。樹視窗新增 `r` 鍵，設定新增 `references`。
 
+- **CI**：GitHub Actions 在 Linux（Neovim 0.12.0 與 stable）和 macOS 上跑測試。
+
 ### 修正
 
+- **hexpeek 第二次 patch 會蓋掉原檔的備份**：既有的 `.bak` 不再覆蓋。
+- **兩個 nvim 同時開時，readtrail 的記號會互相蓋掉**：存檔前先合併磁碟上的改動。
+- **readtrail 的記號檔壞掉時會被當成空的覆蓋掉**：改成另存並警告。
 - **readtrail 的點在 `git pull`、切分支之後不再指錯行**：記點時多存前後各兩行，
   打開檔案、清單、quickfix、匯出時重新核對。認不出來就標 `⚠ 可能已失效`，不猜。
 - readtrail 在有未存檔修改時重畫，會把已經跟著飄的點打回舊行號。

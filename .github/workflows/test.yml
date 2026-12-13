@@ -1,0 +1,63 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        nvim: [v0.12.0, stable]      # 最低支援版本與目前的穩定版
+    name: linux / nvim ${{ matrix.nvim }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 安裝 Neovim 與 binutils
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq binutils
+          curl -fsSL "https://github.com/neovim/neovim/releases/download/${{ matrix.nvim }}/nvim-linux-x86_64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
+      - run: nvim --version
+      - run: ./tests/run.sh
+      - name: help tags
+        run: make docs
+      - name: shell 語法
+        run: bash -n install.sh && bash -n demo.sh
+      - name: demo 跑得完
+        run: ./demo.sh
+
+  # binlens 與 hexpeek 的測試要有 ELF 檔，所以 macOS 只跑另外四組
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 安裝 Neovim
+        run: |
+          curl -fsSL "https://github.com/neovim/neovim/releases/download/stable/nvim-macos-$(uname -m).tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/nvim-macos-$(uname -m)/bin" >> "$GITHUB_PATH"
+      - run: nvim --version
+      - name: 測試
+        run: |
+          rc=0
+          for t in callchain cheatsheet keyhint readtrail; do ./tests/run.sh "$t" || rc=1; done
+          exit $rc
