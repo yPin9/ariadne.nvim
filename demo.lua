@@ -1,4 +1,4 @@
--- 六個外掛的實機 demo：真的載入、真的渲染，把畫面內容印出來。
+-- 七個外掛的實機 demo：真的載入、真的渲染，把畫面內容印出來。
 --   ./demo.sh          全部
 --   ./demo.sh keyhint  只看一段
 local only = vim.env.DEMO_ONLY or ""
@@ -356,6 +356,19 @@ if want("cheatsheet") then
       "顯示 " .. table.concat(side.current, " + ") .. " · <Tab> 換一份 · a 回自動 · q 關")
     side.close()
   end
+end
+
+---------------------------------------------------------------- 9. codemap
+
+if want("codemap") then
+  section(9, "codemap：剛接手專案，先看全貌（:Codemap）")
+
+  vim.fn.writefile({ "# http demo", "", "一個很小的 HTTP server。" }, vim.fs.joinpath(proj, "README.md"))
+  vim.fn.writefile({ "all:", "\tcc -o server src/*.c" }, vim.fs.joinpath(proj, "Makefile"))
+  local cm = require("codemap").setup({})
+  local lines = require("codemap.ui").build_lines(cm.get(proj, true))
+  frame(":Codemap（<leader>mm）", lines,
+    "畫面寬度就是側欄的 64 欄")
 end
 
 out("")

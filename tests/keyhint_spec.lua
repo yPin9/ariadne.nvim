@@ -237,4 +237,38 @@ palette.close()
 T.ok(palette.win == nil, "面板關得掉")
 
 package.loaded.cheatsheet = nil
+
+---------------------------------------------------------------- 內建的 git 項目（有裝才顯示）
+
+local defaults = require("keyhint.defaults")
+registry.reset()
+registry.add(vim.deepcopy(defaults.spec))
+
+local function shown(lhs) return registry.get(lhs) ~= nil end
+
+T.ok(not shown("<leader>g"), "三個 git 外掛都沒裝：不顯示 git 群組")
+T.ok(not shown("<leader>gs") and not shown("<leader>gB") and not shown("<leader>gh"), "也不顯示底下的動作")
+T.ok(not shown("]h"), "沒裝 gitsigns 就沒有 ]h")
+
+package.loaded.gitsigns = {}
+T.ok(shown("<leader>g"), "裝了 gitsigns：git 群組出現")
+T.ok(shown("<leader>gB") and shown("]h") and shown("[h"), "gitsigns 的動作出現")
+T.ok(not shown("<leader>gs"), "fugitive 的動作仍然不顯示")
+T.ok(not shown("<leader>gh"), "diffview 的動作仍然不顯示")
+package.loaded.gitsigns = nil
+
+-- lazy.nvim 管著、但這時還沒載入的 fugitive 也算有裝
+package.loaded["lazy.core.config"] = { plugins = { ["vim-fugitive"] = {} } }
+T.ok(shown("<leader>gs") and shown("<leader>gb") and shown("<leader>gl"), "lazy 設定表裡有 fugitive：它的動作出現")
+package.loaded["lazy.core.config"] = nil
+T.ok(not shown("<leader>gs"), "從 lazy 設定表拿掉就不顯示")
+
+vim.api.nvim_create_user_command("Git", function() end, {})
+T.ok(shown("<leader>gs"), "已經載入（有 :Git 命令）也算有裝")
+vim.api.nvim_del_user_command("Git")
+
+package.loaded.diffview = {}
+T.ok(shown("<leader>gh") and shown("<leader>gH") and shown("<leader>gq"), "裝了 diffview：它的動作出現")
+package.loaded.diffview = nil
+
 T.finish()

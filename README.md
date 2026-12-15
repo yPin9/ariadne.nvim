@@ -1,10 +1,11 @@
 # ariadne.nvim
 
-Six Lua plugins for reading unfamiliar codebases and binaries in Neovim.
-Pure Lua, no external Lua dependencies, 486 assertions running headless on real Neovim.
+Seven Lua plugins for reading unfamiliar codebases and binaries in Neovim.
+Pure Lua, no external Lua dependencies, 618 assertions running headless on real Neovim.
 
 | Plugin | What it does |
 |---|---|
+| [codemap](./docs/codemap.md) | First look at a project you just inherited: languages, entry points (`main`, `module_init`, `__main__`…), build files, biggest directories, most-changed code, and where to start |
 | [readtrail](./docs/readtrail.md) | Mark, annotate and reorder the spots you read; export a markdown reading note with code snippets |
 | [callchain](./docs/callchain.md) | Expand LSP call hierarchy into a navigable tree; jump along calls, export, send to quickfix |
 | [hexpeek](./docs/hexpeek.md) | Paged hex view, multi-type byte inspection, `??` wildcard signature search, backed-up patching |
@@ -12,18 +13,18 @@ Pure Lua, no external Lua dependencies, 486 assertions running headless on real 
 | [cheatsheet](./docs/cheatsheet.md) | Floating cheatsheets with filtering, plus a docked sidebar that follows the window you are in; 6 built in (nvim / gdb / binutils / radare2 / tags / this suite) |
 | [keyhint](./docs/keyhint.md) | which-key style prefix hints, `g?` for the current window, `<leader>?` searchable command palette |
 
-The first two are for reading source, the next two for reading binaries, the last two
+The first three are for reading source, the next two for reading binaries, the last two
 for remembering how to use any of it.
 
 ## Learn it interactively
 
-Open [`tutorial/index.html`](./tutorial/index.html) in a browser: seven short lessons
+Open [`tutorial/index.html`](./tutorial/index.html) in a browser: eight short lessons
 (in Traditional Chinese) in a simulated Neovim where you press the real keys. No
 install, works offline.
 
 ## Install
 
-One repo, one spec, all six plugins.
+One repo, one spec, all seven plugins.
 
 **One-shot (Linux / WSL)**
 
@@ -66,7 +67,9 @@ require("hexpeek").setup({})
 require("readtrail").setup({ keymaps = true })
 ```
 
-Full annotated example: [example-config.lua](./example-config.lua)
+Full annotated example: [example-config.lua](./example-config.lua) — also sets up the
+companion plugins keyhint knows about (telescope, fugitive, gitsigns, diffview, nvim-bqf, …):
+install any of them and their keys show up under `<leader>f` / `<leader>g`.
 
 > Keymaps are bound by keyhint (`apply_keymaps = true`, on by default), so the other
 > plugins keep `keymaps = false` — what the hints show and what the keys do come from
@@ -77,13 +80,15 @@ Full annotated example: [example-config.lua](./example-config.lua)
 - **Neovim 0.12+** (`vim.uv`, `vim.system`, `vim.fs.joinpath`, winbar `%{% %}`, float `footer`)
 - **callchain**: an LSP server with call hierarchy support (clangd for C/C++, needs `compile_commands.json`)
 - **binlens**: binutils (`readelf` `objdump` `nm` `strings`; Ubuntu: `apt install binutils`)
-- The other four have no external dependencies
+- The other five have no external dependencies (codemap uses git when it is there)
 
 ## Usage
 
 **Reading source**
 
 ```
+:Codemap                  first look: entry points, build files, most-changed code
+  → a on an entry point   start a readtrail from it
 gd / gr to move around
   → :CallchainIn 3        who eventually calls this function (3 levels deep)
   → <CR> to follow the chain, :ReadtrailAdd +key to record what you learned
@@ -112,7 +117,7 @@ Docs are also in Neovim: `:help ariadne`, `:help readtrail`, `:help hexpeek`, �
 ## Demo
 
 ```bash
-./demo.sh              # all six
+./demo.sh              # all seven
 ./demo.sh keyhint      # just one
 ```
 
@@ -127,14 +132,14 @@ it cleans up after itself.
 ./tests/run.sh hexpeek      # one module
 ```
 
-CI runs them on Linux with Neovim 0.12.0 and the current stable, plus the four
+CI runs them on Linux with Neovim 0.12.0 and the current stable, plus the five
 platform-independent modules on macOS.
 
 Real Neovim, not mocks, with `XDG_DATA_HOME` pointed at a temp directory.
 
 ```
-binlens 84 · callchain 66 · cheatsheet 81 · hexpeek 89 · keyhint 85 · readtrail 81
-ALL GREEN (486 assertions)
+binlens 84 · callchain 66 · cheatsheet 81 · codemap 121 · hexpeek 89 · keyhint 96 · readtrail 81
+ALL GREEN (618 assertions)
 ```
 
 ## Notes

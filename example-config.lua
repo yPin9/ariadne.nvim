@@ -16,6 +16,13 @@ return {
 
         ---------------------------------------------------------------- 讀 source
 
+        codemap = {
+          keymaps = false,          -- <leader>mm 由 keyhint 綁
+          hot_commits = 500,        -- 「最常改的程式碼」看最近幾個 commit
+          window = { position = "left", width = 64 },
+          -- 記得把 .codemap.md 加進 .gitignore（或 commit 成交接文件）
+        },
+
         readtrail = {
           keymaps = false,          -- 鍵位交給 keyhint
           context_lines = 4,        -- 匯出時每筆帶幾行上下文
@@ -76,10 +83,8 @@ return {
           help_key = "g?",          -- 任何視窗按 g? = 這個視窗能按什麼
 
           -- 你自己的東西丟這裡，就會一起出現在提示與指令面板
+          -- （git 的 <leader>g… 已經內建，下面裝了 fugitive / gitsigns / diffview 就會出現）
           spec = {
-            { lhs = "<leader>g", group = true, desc = "git" },
-            { lhs = "<leader>gs", desc = "看 git 狀態", cmd = "Git" },
-            { lhs = "<leader>gb", desc = "誰改的這一行", cmd = "Git blame" },
             { lhs = "<leader>e", desc = "檔案樹（停在目前這個檔）", cmd = "Neotree toggle reveal" },
             { lhs = "<leader>a", desc = "這個檔的函式大綱", cmd = "AerialToggle!" },
             -- 只想顯示、不要它幫你綁的，用 keys：
@@ -160,6 +165,44 @@ return {
     config = function() require("nvim-treesitter").install({ "cpp", "python" }) end,
   },
 
+  ------------------------------------------------------------------ 搭配的外掛：這段為什麼長這樣（git）
+  --
+  -- 讀不懂的程式碼，答案常常在 blame 與提交訊息裡。
+  -- 下面三個裝了哪個，<leader>g 底下就出現哪些鍵（keyhint 內建、會幫你綁好）：
+  --   <leader>gs / gb / gl    git 狀態 / 整檔 blame / 這個檔的提交歷史進 quickfix（fugitive）
+  --   <leader>gB / gp         這一行是哪個 commit 改的 / 預覽這段改動（gitsigns）
+  --   ]h / [h                 上下一段改動（gitsigns）
+  --   <leader>gh / gH / gq    這個檔 / 整個專案逐 commit 看 diff / 關掉（diffview）
+
+  -- :Git blame 之後在那一行按 <CR> 看那個 commit，o 開在新視窗，- 一路往前追
+  { "tpope/vim-fugitive" },
+
+  -- 行號旁標出改過的行；這一行是誰在哪個 commit 改的
+  {
+    "lewis6991/gitsigns.nvim",
+    opts = {
+      signs = {                                    -- 沒裝 Nerd Font 也看得清楚
+        add = { text = "+" }, change = { text = "~" }, delete = { text = "_" },
+        topdelete = { text = "‾" }, changedelete = { text = "~" },
+      },
+      -- current_line_blame = true,                -- 想要游標行尾隨時顯示 blame 就打開
+    },
+  },
+
+  -- 一個檔怎麼演變成現在這樣：逐個 commit 看 diff
+  { "sindrets/diffview.nvim" },
+
+  ------------------------------------------------------------------ 搭配的外掛：quickfix 更好用
+
+  -- callchain / readtrail / binlens / hexpeek 的結果都灌進 quickfix；
+  -- 這個讓 quickfix 視窗移到哪一筆就在浮動視窗預覽那裡，不用真的跳過去。
+  --   p 開關預覽 · <C-f>/<C-b> 捲動預覽 · <Tab> 選取 · zn/zN 只留 / 拿掉選取的項目 · < / > 上一份 / 下一份清單
+  {
+    "kevinhwang91/nvim-bqf",
+    ft = "qf",
+    opts = { preview = { winblend = 0 } },
+  },
+
   -- 專案長什麼樣？檔案樹（<leader>e）
   {
     "nvim-neo-tree/neo-tree.nvim",
@@ -186,11 +229,13 @@ return {
 --   :help ariadne        → 完整說明
 --
 -- keyhint 幫你綁好的鍵（節錄，完整清單按 :KeyList）：
+--   <leader>mm / mx         專案鳥瞰（剛接手先按這個）/ 匯出成 markdown
 --   <leader>ra / rl / rx    記一個點 / 軌跡清單 / 匯出讀碼筆記
 --   <leader>ci / co / cc    誰呼叫我 / 我呼叫誰 / 開關呼叫鏈側欄
 --   <leader>bl / bd / bx    掛上 binary / 反組譯游標下的符號 / 它的 xrefs
 --   <leader>hh / hg / hf    hex 檢視 / 跳 offset / 搜尋位元組
 --   <leader>ff / fg / fs    找檔案 / 全文搜尋 / 全專案找符號（要有 telescope）
+--   <leader>gB / gh         這一行是哪個 commit 改的 / 這個檔逐 commit 看 diff（要有 gitsigns / diffview）
 --   <leader>e / a           檔案樹 / 函式大綱（上面 spec 裡加的）
 --   <leader>k / K           速查表選單 / 常駐側欄（跟著情境換）
 --   ]r / [r                 上下一個軌跡點（]t/[t 是 nvim 內建的 :tnext/:tprev）

@@ -21,6 +21,7 @@ M.config = {
       asm = { "binutils", "myplugins" },        -- binlens 反組譯
       binlens = { "binutils", "myplugins" },    -- 符號表 / sections / header
       hexpeek = { "binutils", "myplugins" },
+      codemap = { "nvim-reading", "myplugins" },
       readtrail = { "nvim-reading", "myplugins" },
       callchain = { "nvim-reading", "myplugins" },
       qf = { "nvim-reading", "myplugins" },

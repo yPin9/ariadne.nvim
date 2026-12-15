@@ -9,6 +9,7 @@ M.buf = nil
 
 --- filetype -> 這是什麼視窗（自刻外掛的視窗都在這）
 M.window_kinds = {
+  codemap = "codemap 專案鳥瞰",
   readtrail = "readtrail 軌跡清單",
   callchain = "callchain 呼叫鏈側欄",
   hexpeek = "hexpeek hex 檢視",

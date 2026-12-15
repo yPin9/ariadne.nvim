@@ -1,7 +1,16 @@
 # 這套 plugin 自己的命令與鍵位
 
-> readtrail / callchain / hexpeek / binlens / cheatsheet / keyhint 六個的完整介面。
+> codemap / readtrail / callchain / hexpeek / binlens / cheatsheet / keyhint 七個的完整介面。
 > 記不起來也沒關係：按 `<leader>` 停一下會自己跳提示，任何視窗按 `g?` 看當下能按什麼。
+
+## codemap — 剛接手專案，先看全貌
+
+- `:Codemap [dir]`                   打開鳥瞰：語言、入口點、建置與說明、目錄、最常改的程式碼、下一步
+- `:Codemap!`                        重新掃描（平常有快取）
+- `:CodemapQf`                       入口點、熱點、建置檔灌進 quickfix
+- `:CodemapExport [path]`            匯出 markdown（預設 `.codemap.md`）
+- 鳥瞰視窗內：`<CR>` 開檔 / 展開目錄 · `p` 預覽 · `<Tab>` 展開 · `a` 記進 readtrail · `Q` 灌 qf · `x` 匯出 · `R` 重掃 · `]]`/`[[` 跳段落 · `q` 關
+- 鍵位（keyhint 綁的）：`<leader>mm` 鳥瞰 · `<leader>mr` 重掃 · `<leader>mq` quickfix · `<leader>mx` 匯出
 
 ## readtrail — 讀碼軌跡外化
 
@@ -86,10 +95,11 @@
 - `:KeyList`                 列出所有登錄的鍵位
 - 面板內：`<CR>` 執行 · `<C-y>` 複製 · `<C-n>`/`<C-p>` 上下 · `<Esc>` 關
 - 面板的三種項目：`▸` nvim 動作（直接跑）· `:` nvim 命令（直接跑）· `$` 終端指令（丟進 `:terminal` 命令列讓你改參數）
-- 加自己的東西：`require("keyhint").setup({ spec = { { lhs = "<leader>gs", desc = "看 git 狀態", cmd = "Git" } } })`
+- 加自己的東西：`require("keyhint").setup({ spec = { { lhs = "<leader>nn", desc = "打開筆記", cmd = "edit ~/notes/index.md" } } })`
 
-## 六個怎麼串起來用
+## 七個怎麼串起來用
 
+- 剛接手：`:Codemap` 看全貌 → 入口按 `a` 記進 readtrail 當起點
 - 讀 source：`callchain` 追鏈 → `readtrail` 記關鍵點 → `:ReadtrailExport` 產筆記
 - 讀 binary：`binlens` 找符號 → 反組譯跟著 call 走 → `x` 跳 `hexpeek` 看原始位元組
 - 兩邊共用：命中都灌 quickfix，用 `]q` / `[q` 走完
