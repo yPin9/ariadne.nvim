@@ -1,4 +1,4 @@
-*ariadne.txt*  讀懂陌生 codebase 與 binary 的六個外掛           *ariadne*
+*ariadne.txt*  讀懂陌生 codebase 與 binary 的七個外掛           *ariadne*
 
                         __ _ _____  __ _ __| |_ __   ___
                        / _` | '__\ \/ _` / _` | '_ \ / _ \
@@ -12,20 +12,22 @@
 
     1. 這是什麼 .............................. |ariadne-intro|
     2. 安裝與設定 ............................ |ariadne-setup|
-    3. readtrail  讀碼軌跡 ................... |ariadne-readtrail|
-    4. callchain  呼叫鏈 ..................... |ariadne-callchain|
-    5. hexpeek    hex 檢視 ................... |ariadne-hexpeek|
-    6. binlens    讀 binary .................. |ariadne-binlens|
-    7. cheatsheet 速查表 ..................... |ariadne-cheatsheet|
-    8. keyhint    鍵位提示 ................... |ariadne-keyhint|
-    9. 工作流 ................................ |ariadne-workflow|
-   10. 疑難排解 .............................. |ariadne-troubleshooting|
+    3. codemap    專案鳥瞰 ................... |ariadne-codemap|
+    4. readtrail  讀碼軌跡 ................... |ariadne-readtrail|
+    5. callchain  呼叫鏈 ..................... |ariadne-callchain|
+    6. hexpeek    hex 檢視 ................... |ariadne-hexpeek|
+    7. binlens    讀 binary .................. |ariadne-binlens|
+    8. cheatsheet 速查表 ..................... |ariadne-cheatsheet|
+    9. keyhint    鍵位提示 ................... |ariadne-keyhint|
+   10. 工作流 ................................ |ariadne-workflow|
+   11. 疑難排解 .............................. |ariadne-troubleshooting|
 
 ==============================================================================
 1. 這是什麼                                                   *ariadne-intro*
 
-六個外掛，一個目的：讀懂陌生的 codebase 與 binary。
+七個外掛，一個目的：讀懂陌生的 codebase 與 binary。
 
+    codemap      剛接手專案的第一眼：語言、入口點、建置檔、目錄、熱點
     readtrail    把這次攻堅的線索鏈外化成清單，最後匯出成 markdown 筆記
     callchain    把 LSP call hierarchy 遞迴展開成一棵可以走的樹
     hexpeek      分頁 hex 檢視、位元組多型別解讀、signature 搜尋、patch
@@ -33,18 +35,18 @@
     cheatsheet   速查表：浮動視窗，或跟著情境換的常駐側欄
     keyhint      提示自己跳出來，不用背鍵位與指令
 
-前兩個服務讀 source，中間兩個服務讀 binary，最後兩個服務你的記性。
+前三個服務讀 source，中間兩個服務讀 binary，最後兩個服務你的記性。
 
 需求 ~
     - Neovim 0.12+
     - callchain 需要支援 call hierarchy 的 LSP（C/C++ 用 clangd）
     - binlens 需要 binutils：readelf objdump nm strings
-    - 其他四個零依賴
+    - 其他五個零依賴
 
 ==============================================================================
 2. 安裝與設定                                                 *ariadne-setup*
 
-一個 repo、一行 spec，六個外掛一起進來。
+一個 repo、一行 spec，七個外掛一起進來。
 
 lazy.nvim: >lua
     {
@@ -62,7 +64,7 @@ lazy.nvim: >lua
     vim.opt.rtp:prepend("/path/to/ariadne.nvim")
     require("ariadne").setup({})
 <
-六個也可以各自單獨設定，不透過 ariadne: >lua
+七個也可以各自單獨設定，不透過 ariadne: >lua
     require("hexpeek").setup({})
     require("readtrail").setup({ keymaps = true })
 <
@@ -77,7 +79,7 @@ ariadne.status()
 
 鍵位策略 ~
                                                           *ariadne-keymaps*
-鍵位統一由 keyhint 綁（`apply_keymaps = true`，預設開），所以其他五個外掛的
+鍵位統一由 keyhint 綁（`apply_keymaps = true`，預設開），所以其他六個外掛的
 `keymaps` 保持預設的 false。好處是「提示上寫的」和「按下去發生的」是同一份
 資料，不會各寫各的。不想用 keyhint 就把各外掛的 `keymaps = true` 打開。
 
@@ -85,7 +87,64 @@ keyhint 只綁「沒有人用的」鍵；被既有鍵位擋掉時它不會硬搶
 實際會發生的事。
 
 ==============================================================================
-3. readtrail — 讀碼軌跡                *ariadne-readtrail* *readtrail*
+3. codemap — 專案鳥瞰                  *ariadne-codemap* *codemap*
+
+打開陌生專案，第一個問題不是「這個函式在做什麼」，而是「從哪裡開始讀」。
+codemap 掃一遍專案，把答案攤在一個側欄：
+
+    語言            用了哪些、各多少行
+    入口點          main、module_init、__main__、Go 的 init…（越像真正入口的越前面）
+    建置與說明      Makefile / CMakeLists.txt / Cargo.toml / compile_commands.json / README
+    目錄            依行數排，可以逐層展開
+    最常改的程式碼  git 歷史裡最常被動到的檔
+    下一步          根據上面給的建議（例如 C 專案缺 compile_commands.json 就提醒）
+
+有 git 用 `git ls-files`（尊重 .gitignore）並算熱點；沒有就自己走目錄。
+
+命令 ~
+                                                                  *:Codemap*
+:Codemap[!] [dir]           打開鳥瞰。預設是目前專案，有掃過就用快取；! 重掃
+                                                                *:CodemapQf*
+:CodemapQf                  入口點、熱點、建置檔灌進 quickfix
+                                                            *:CodemapExport*
+:CodemapExport [path]       匯出 markdown（預設 <專案>/.codemap.md）
+
+鳥瞰視窗內 ~
+    <CR>    打開這個檔（入口點停在那一行）/ 展開目錄
+    p       預覽，焦點留著        <Tab>   展開 / 收合目錄
+    a       記進 readtrail（tag = entry）
+    Q       灌進 quickfix         x       匯出 markdown
+    R       重新掃描              ]] [[   下一段 / 上一段
+    q       關
+
+keyhint 綁的鍵位 ~
+    <leader>mm  專案鳥瞰          <leader>mr  重掃再打開
+    <leader>mq  灌進 quickfix     <leader>mx  匯出 markdown
+
+設定 ~
+>lua
+    require("codemap").setup({
+      max_files = 20000,           -- 超過就只掃前面這些（大專案對子目錄跑）
+      max_file_size = 1024 * 1024, -- 比這大的檔不讀內容，只算檔數
+      hot_commits = 500,           -- 熱點看最近幾個 commit
+      hot_limit = 10,
+      depth = 1,                   -- 目錄樹一開始展開幾層
+      files_per_dir = 8,           -- 展開的目錄底下最多列幾個檔
+      export_file = ".codemap.md",
+      window = { position = "left", width = 64 },
+      keymaps = false,
+    })
+<
+入口點規則在 `require("codemap.scan").ENTRY_RULES`，可以自己加；
+格式見 docs/codemap.md。結尾是分號的（宣告）不算入口。
+
+限制 ~
+    - 行數含空行與註解；要精確的程式碼行數用 cloc / tokei
+    - 入口點是 pattern 比對：巨集包起來的 main、框架註冊的入口認不出來
+    - 掃描是同步的，上萬個檔第一次會等幾秒，之後用快取
+
+==============================================================================
+4. readtrail — 讀碼軌跡                *ariadne-readtrail* *readtrail*
 
 讀陌生 codebase 時真正累的不是看懂單一函式，是維持上下文：我剛剛為什麼跳來
 這裡、前一個關鍵點在哪、這條線走到第幾步。readtrail 把那條線外化。
@@ -146,7 +205,7 @@ keyhint 綁的鍵位 ~
     多個 nvim 同時開會合併，不會互相蓋掉；讀不懂的檔案另存成 .corrupt-<時間>。
 
 ==============================================================================
-4. callchain — 呼叫鏈                  *ariadne-callchain* *callchain*
+5. callchain — 呼叫鏈                  *ariadne-callchain* *callchain*
 
 讀碼時真正想問的是「這個函式最後是誰觸發的」——那是一條鏈，不是一層。內建的
 |vim.lsp.buf.incoming_calls()| 只給直接 caller 然後丟進 quickfix。
@@ -205,7 +264,7 @@ keyhint 綁的鍵位 ~
     （`global -rx sym`）或 binlens 的 xrefs（|:BinXrefs|）。
 
 ==============================================================================
-5. hexpeek — hex 檢視                  *ariadne-hexpeek* *hexpeek*
+6. hexpeek — hex 檢視                  *ariadne-hexpeek* *hexpeek*
 
 為什麼不是 `:%!xxd`：xxd 把整個檔案灌進 buffer（幾百 MB 直接卡死），轉完只是
 一堆文字，沒有 offset 概念、不能搜位元組、也沒有型別解讀。
@@ -262,7 +321,7 @@ keyhint 綁的鍵位 ~
     WebAssembly、Lua bytecode、SQLite、pcap / pcapng、squashfs、cpio、tar。
 
 ==============================================================================
-6. binlens — 讀 binary                 *ariadne-binlens* *binlens*
+7. binlens — 讀 binary                 *ariadne-binlens* *binlens*
 
 逆向的日常是 objdump / readelf / nm / strings 一直來回，外加人腦換算位址與
 offset。binlens 把這串搬進 nvim。
@@ -324,7 +383,7 @@ strip 過的檔案 ~
 只在你自己擁有或明確授權的目標上使用。
 
 ==============================================================================
-7. cheatsheet — 速查表                 *ariadne-cheatsheet* *cheatsheet*
+8. cheatsheet — 速查表                 *ariadne-cheatsheet* *cheatsheet*
 
 速查表是純 markdown，一行一件事，所以可以用關鍵字過濾。
 
@@ -401,7 +460,7 @@ objdump -d 這些），這套外掛自己的排後面，中間一條分隔線。
     binutils       objdump / readelf / nm / strings / xxd / addr2line / strace
     radare2        分析 / seek / 印 / 視覺模式 / 搜尋 / 註記 / patch / debug
     tags           ctags / GNU Global / cscope / ripgrep，什麼時候用哪個
-    myplugins      這六個外掛自己的完整介面
+    myplugins      這七個外掛自己的完整介面
 
 加自己的 ~
 >lua
@@ -411,7 +470,7 @@ objdump -d 這些），這套外掛自己的排後面，中間一條分隔線。
 那份——想改內建的 gdb 速查表，就在自己的資料夾放一個 gdb.md。
 
 ==============================================================================
-8. keyhint — 鍵位提示                  *ariadne-keyhint* *keyhint*
+9. keyhint — 鍵位提示                  *ariadne-keyhint* *keyhint*
 
 三個入口，同一份登錄表。
 
@@ -458,13 +517,31 @@ objdump -d 這些），這套外掛自己的排後面，中間一條分隔線。
       border = "rounded",
       max_height = 14,
       spec = {                  -- 你自己的項目
-        { lhs = "<leader>g", group = true, desc = "git" },
-        { lhs = "<leader>gs", desc = "看狀態", cmd = "Git" },
-        { lhs = "<leader>gb", desc = "誰改的這一行", fn = function() end },
-        { lhs = "<leader>gd", desc = "只顯示不綁", keys = "<leader>gd" },
+        { lhs = "<leader>n", group = true, desc = "筆記" },
+        { lhs = "<leader>nn", desc = "打開筆記", cmd = "edit ~/notes/index.md" },
+        { lhs = "<leader>nt", desc = "今天的筆記", fn = function() end },
+        { lhs = "<leader>nd", desc = "只顯示不綁", keys = "<leader>nd" },
       },
     })
 <
+搭配外掛的內建項目 ~                              *keyhint-git*
+下面這些外掛有裝才會出現，沒裝的不顯示也不綁（提示不寫按了沒用的鍵）。
+用 lazy.nvim 管、還沒輪到載入的也算有裝。
+
+    vim-fugitive     <leader>gs  git 狀態
+                     <leader>gb  整個檔的 blame
+                     <leader>gl  這個檔的提交歷史灌進 quickfix（:0Gclog）
+    gitsigns.nvim    <leader>gB  這一行是哪個 commit 改的（含提交訊息）
+                     <leader>gp  預覽游標所在的改動
+                     ]h / [h     上 / 下一段改動
+    diffview.nvim    <leader>gh  這個檔逐個 commit 看 diff
+                     <leader>gH  整個專案逐個 commit 看 diff
+                     <leader>gq  關掉 diffview
+    telescope.nvim   <leader>ff / fg / fw / fb / fs   找檔案 / 全文 / 游標下的字 /
+                                                      buffer / 全專案符號
+
+    安裝方式見 example-config.lua。
+
 entry 欄位 ~
     lhs         鍵位，用 <leader>ra 這種寫法
     desc        中文說明（提示與面板顯示的就是這個）
@@ -486,10 +563,12 @@ entry 欄位 ~
     - 執行時尊重既有 mapping：keys 類型會先查 maparg，有人綁過就呼叫那個
 
 ==============================================================================
-9. 工作流                                                  *ariadne-workflow*
+10. 工作流                                                 *ariadne-workflow*
 
 讀 source ~
 >
+    :Codemap                  先看全貌：入口點、建置檔、最常改的程式碼
+      → a 把入口記進 readtrail，<CR> 跳過去
     telescope 找到入口
       → gd / gr 跳定義與 reference
       → :CallchainIn 3        誰最後觸發了這個函式
@@ -509,7 +588,7 @@ entry 欄位 ~
 兩條流水線的結果都會灌進 quickfix，用 ]q / [q 走完。
 
 ==============================================================================
-10. 疑難排解                                        *ariadne-troubleshooting*
+11. 疑難排解                                        *ariadne-troubleshooting*
 
 提示沒跳出來 ~
     - `timeoutlen` 太長？setup 時給 `keyhint = { timeoutlen = 300 }`

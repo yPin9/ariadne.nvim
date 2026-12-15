@@ -39,7 +39,7 @@
 | `binutils` | objdump / readelf / nm / strings / xxd / addr2line / strace，以及位址↔offset 怎麼算 |
 | `radare2` | r2 的動詞縮寫體系：分析 / seek / 印 / 視覺模式 / 搜尋 / 註記 / patch / debug |
 | `tags` | ctags / GNU Global / cscope（nvim 0.12 已移除內建支援）/ ripgrep，以及什麼時候用哪個 |
-| `myplugins` | 這套五個外掛自己的所有命令與鍵位 |
+| `myplugins` | 這套外掛自己的所有命令與鍵位 |
 
 ## 命令
 

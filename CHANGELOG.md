@@ -7,6 +7,11 @@
 
 ### 新增
 
+- **第七個外掛 codemap**（`:Codemap`、`<leader>mm`）：剛接手專案時的第一眼。
+  一個側欄列出用了哪些語言、入口點在哪（`main`、`module_init`、`__main__`、Go 的 `init`…，
+  越像真正入口的越前面）、建置檔與 README、依行數排的目錄樹、git 歷史裡最常改的程式碼，
+  以及根據這些給的「下一步」（例如 C 專案缺 `compile_commands.json` 就提醒 callchain 會追不到）。
+  `<CR>` 跳過去、`a` 記進 readtrail 當起點、`Q` 灌 quickfix、`x` 匯出 `.codemap.md`。
 - **互動教材** `tutorial/index.html`：瀏覽器裡的模擬 Neovim，七課，照任務實際按鍵練習。
   單一檔案，不用安裝、不用連網。
 - **cheatsheet 常駐側欄**（`:CheatSide`、`<leader>K`）——浮動視窗按 `q` 就沒了，
@@ -21,6 +26,13 @@
 - **callchain 分得出呼叫與註冊**：`.read = my_read`、`set_cb(my_read)` 這類
   函式指標 / callback 標成 `◇` 並附上那一行原始碼，不再混在 caller 裡（C/C++）
   或完全看不到（Python）。樹視窗新增 `r` 鍵，設定新增 `references`。
+
+- **keyhint 認得 git 外掛**：裝了 vim-fugitive / gitsigns.nvim / diffview.nvim，
+  `<leader>g` 底下就出現對應的鍵（blame、這一行是哪個 commit 改的、這個檔的提交歷史、
+  逐 commit 看 diff），`]h` / `[h` 跳改動。沒裝的不顯示也不綁；
+  lazy.nvim 管著但還沒載入的也認得。
+- **example-config 加入搭配外掛**：fugitive、gitsigns、diffview（看「這段為什麼長這樣」），
+  以及 nvim-bqf（quickfix 移到哪筆就預覽哪裡，callchain / readtrail / binlens 的結果都受惠）。
 
 - **CI**：GitHub Actions 在 Linux（Neovim 0.12.0 與 stable）和 macOS 上跑測試。
 

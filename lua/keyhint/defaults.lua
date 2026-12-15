@@ -9,6 +9,27 @@ local function has(mod)
   return function() return pcall(require, mod) end
 end
 
+--- vimscript 外掛沒有 lua 模組可以 require，改看它的命令或檔案在不在。
+--- 三種情況都要算「有裝」：
+---   1. 已經載入（命令存在）
+---   2. 原生 packages（pack/*/start）：init.lua 跑的時候還沒 source，但已經在 runtime 路徑裡
+---   3. lazy.nvim 管的、這時還沒輪到載入：lazy 的設定表裡有它
+local function plugin(command, file, lazy_name)
+  return function()
+    if vim.fn.exists(":" .. command) == 2 then return true end
+    if #vim.api.nvim_get_runtime_file(file, false) > 0 then return true end
+    local ok, cfg = pcall(require, "lazy.core.config")
+    return ok and type(cfg.plugins) == "table" and cfg.plugins[lazy_name] ~= nil
+  end
+end
+
+local has_fugitive = plugin("Git", "plugin/fugitive.vim", "vim-fugitive")
+local has_gitsigns = has("gitsigns")
+local has_diffview = has("diffview")
+local function has_git_plugin()
+  return has_fugitive() or has_gitsigns() or has_diffview()
+end
+
 --- 這個鍵真的被綁了才顯示（避免提示寫的和實際行為對不上）
 local function mapped(lhs)
   return function() return vim.fn.maparg(lhs, "n") ~= "" end
@@ -17,12 +38,21 @@ end
 M.spec = {
   ---------------------------------------------------------------- <leader> 群組
 
+  { lhs = "<leader>m", group = true, desc = "codemap 專案鳥瞰", cond = has("codemap") },
   { lhs = "<leader>r", group = true, desc = "readtrail 讀碼軌跡", cond = has("readtrail") },
   { lhs = "<leader>c", group = true, desc = "callchain 呼叫鏈", cond = has("callchain") },
   { lhs = "<leader>b", group = true, desc = "binlens 讀 binary", cond = has("binlens") },
   { lhs = "<leader>h", group = true, desc = "hexpeek hex 檢視", cond = has("hexpeek") },
   { lhs = "<leader>f", group = true, desc = "找檔案 / 搜尋" },
   { lhs = "<leader>q", group = true, desc = "quickfix 工作清單" },
+  { lhs = "<leader>g", group = true, desc = "git：誰改的、為什麼改", cond = has_git_plugin },
+
+  ---------------------------------------------------------------- codemap
+
+  { lhs = "<leader>mm", desc = "專案鳥瞰：語言、入口點、目錄、熱點", cmd = "Codemap", cond = has("codemap") },
+  { lhs = "<leader>mr", desc = "重新掃描再打開鳥瞰", cmd = "Codemap!", cond = has("codemap") },
+  { lhs = "<leader>mq", desc = "入口點與熱點灌進 quickfix", cmd = "CodemapQf", cond = has("codemap") },
+  { lhs = "<leader>mx", desc = "鳥瞰匯出成 markdown", cmd = "CodemapExport", cond = has("codemap") },
 
   ---------------------------------------------------------------- readtrail
 
@@ -93,6 +123,24 @@ M.spec = {
       vim.cmd("silent grep! " .. vim.fn.expand("<cword>"))
       vim.cmd("copen")
     end },
+
+  ---------------------------------------------------------------- git（有裝才顯示）
+  -- 讀陌生程式碼常卡在「這段為什麼長這樣」：答案通常在 blame 與提交訊息裡。
+
+  -- vim-fugitive
+  { lhs = "<leader>gs", desc = "git 狀態", cmd = "Git", cond = has_fugitive },
+  { lhs = "<leader>gb", desc = "整個檔的 blame（每行誰改的）", cmd = "Git blame", cond = has_fugitive },
+  { lhs = "<leader>gl", desc = "這個檔的提交歷史灌進 quickfix", cmd = "0Gclog", cond = has_fugitive },
+  -- gitsigns.nvim
+  { lhs = "<leader>gB", desc = "這一行是哪個 commit 改的（含提交訊息）", cmd = "Gitsigns blame_line full=true",
+    cond = has_gitsigns },
+  { lhs = "<leader>gp", desc = "預覽游標所在的改動", cmd = "Gitsigns preview_hunk", cond = has_gitsigns },
+  { lhs = "]h", desc = "下一段改動（gitsigns）", cmd = "Gitsigns nav_hunk next", cond = has_gitsigns },
+  { lhs = "[h", desc = "上一段改動（gitsigns）", cmd = "Gitsigns nav_hunk prev", cond = has_gitsigns },
+  -- diffview.nvim
+  { lhs = "<leader>gh", desc = "這個檔逐個 commit 看 diff", cmd = "DiffviewFileHistory %", cond = has_diffview },
+  { lhs = "<leader>gH", desc = "整個專案逐個 commit 看 diff", cmd = "DiffviewFileHistory", cond = has_diffview },
+  { lhs = "<leader>gq", desc = "關掉 diffview", cmd = "DiffviewClose", cond = has_diffview },
 
   ---------------------------------------------------------------- quickfix
 

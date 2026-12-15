@@ -1,15 +1,15 @@
--- ariadne.nvim — 一次設定六個外掛
+-- ariadne.nvim — 一次設定七個外掛
 --
 -- 阿里阿德涅給了忒修斯一團線，讓他從迷宮裡走得出來。
--- 這六個外掛做的是同一件事：讀陌生 codebase / binary 時，
--- 幫你把走過的路留成線（readtrail）、把呼叫關係拉成鏈（callchain）、
+-- 這七個外掛做的是同一件事：讀陌生 codebase / binary 時，
+-- 先看清迷宮的全貌（codemap）、把走過的路留成線（readtrail）、把呼叫關係拉成鏈（callchain）、
 -- 把看不懂的位元組攤開（hexpeek / binlens）、把指令與鍵位擺在眼前（cheatsheet / keyhint）。
 --
--- 六個都能單獨 require 使用；這個模組只是幫你一次設定完。
+-- 七個都能單獨 require 使用；這個模組只是幫你一次設定完。
 local M = {}
 
 --- 順序有意義：keyhint 要最後，它會偵測哪些外掛在場來決定顯示什麼
-M.modules = { "readtrail", "callchain", "hexpeek", "binlens", "cheatsheet", "keyhint" }
+M.modules = { "codemap", "readtrail", "callchain", "hexpeek", "binlens", "cheatsheet", "keyhint" }
 
 M.setup_done = {}
 

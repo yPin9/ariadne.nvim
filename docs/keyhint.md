@@ -7,7 +7,7 @@
 
 ## 為什麼
 
-前面五個外掛加起來幾十個命令與鍵位。速查表（`:Cheat`）解決了「查得到」，
+其他六個外掛加起來幾十個命令與鍵位。速查表（`:Cheat`）解決了「查得到」，
 但沒解決「要先想起來去查」。keyhint 讓提示自己跳出來：
 
 - **按下前綴鍵停頓一下** → 底部彈出「接下來能按什麼」，再按一鍵繼續往下鑽
@@ -23,7 +23,7 @@ require("ariadne").setup({ keyhint = { timeoutlen = 300 } })
 ```
 
 > **重要**：keyhint 預設會**幫你把登錄表裡的動作綁成鍵位**（`apply_keymaps = true`），
-> 所以其他五個外掛的 `keymaps` 請保持 `false`（預設值）。
+> 所以其他六個外掛的 `keymaps` 請保持 `false`（預設值）。
 > 這樣「畫面上寫的」和「按下去發生的」永遠是同一份資料，不會各寫各的。
 > 已經被你自己綁走的鍵 keyhint 不會覆蓋。
 
@@ -121,13 +121,31 @@ require("keyhint").setup({
   max_height = 14,
   icons = { group = "▸", action = " " },
   spec = {                              -- 你自己的項目
-    { lhs = "<leader>g", group = true, desc = "git" },
-    { lhs = "<leader>gs", desc = "看狀態", cmd = "Git" },
-    { lhs = "<leader>gb", desc = "誰改的這一行", fn = function() vim.cmd("Git blame") end },
-    { lhs = "<leader>gd", desc = "跟 HEAD 比", keys = "<leader>gd" },  -- 只顯示不綁
+    { lhs = "<leader>n", group = true, desc = "筆記" },
+    { lhs = "<leader>nn", desc = "打開筆記", cmd = "edit ~/notes/index.md" },
+    { lhs = "<leader>nt", desc = "今天的筆記", fn = function() vim.cmd("edit ~/notes/" .. os.date("%F") .. ".md") end },
+    { lhs = "<leader>nd", desc = "只顯示不綁", keys = "<leader>nd" },
   },
 })
 ```
+
+### 搭配外掛的內建項目
+
+這些外掛**有裝才出現**，沒裝的不顯示也不綁（提示不寫按了沒用的鍵）。
+用 lazy.nvim 管、還沒輪到載入的也算有裝。安裝方式見 [example-config.lua](../example-config.lua)。
+
+| 外掛 | 鍵 | 做什麼 |
+|---|---|---|
+| [vim-fugitive](https://github.com/tpope/vim-fugitive) | `<leader>gs` | git 狀態 |
+| | `<leader>gb` | 整個檔的 blame（每行誰改的） |
+| | `<leader>gl` | 這個檔的提交歷史灌進 quickfix（`:0Gclog`） |
+| [gitsigns.nvim](https://github.com/lewis6991/gitsigns.nvim) | `<leader>gB` | 這一行是哪個 commit 改的（含提交訊息） |
+| | `<leader>gp` | 預覽游標所在的改動 |
+| | `]h` / `[h` | 上 / 下一段改動 |
+| [diffview.nvim](https://github.com/sindrets/diffview.nvim) | `<leader>gh` | 這個檔逐個 commit 看 diff |
+| | `<leader>gH` | 整個專案逐個 commit 看 diff |
+| | `<leader>gq` | 關掉 diffview |
+| [telescope.nvim](https://github.com/nvim-telescope/telescope.nvim) | `<leader>ff` `fg` `fw` `fb` `fs` | 找檔案 / 全文 / 游標下的字 / buffer / 全專案符號 |
 
 ### entry 的欄位
 
