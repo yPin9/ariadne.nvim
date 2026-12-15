@@ -12,7 +12,7 @@
   越像真正入口的越前面）、建置檔與 README、依行數排的目錄樹、git 歷史裡最常改的程式碼，
   以及根據這些給的「下一步」（例如 C 專案缺 `compile_commands.json` 就提醒 callchain 會追不到）。
   `<CR>` 跳過去、`a` 記進 readtrail 當起點、`Q` 灌 quickfix、`x` 匯出 `.codemap.md`。
-- **互動教材** `tutorial/index.html`：瀏覽器裡的模擬 Neovim，七課，照任務實際按鍵練習。
+- **互動教材** `tutorial/index.html`：瀏覽器裡的模擬 Neovim，八課（含 codemap 的「剛接手，先看全貌」），照任務實際按鍵練習。
   單一檔案，不用安裝、不用連網。
 - **cheatsheet 常駐側欄**（`:CheatSide`、`<leader>K`）——浮動視窗按 `q` 就沒了，
   側欄則一直掛在旁邊，而且**內容跟著游標所在的視窗自動換**：

@@ -18,7 +18,7 @@ for remembering how to use any of it.
 
 ## Learn it interactively
 
-Open [`tutorial/index.html`](./tutorial/index.html) in a browser: seven short lessons
+Open [`tutorial/index.html`](./tutorial/index.html) in a browser: eight short lessons
 (in Traditional Chinese) in a simulated Neovim where you press the real keys. No
 install, works offline.
 

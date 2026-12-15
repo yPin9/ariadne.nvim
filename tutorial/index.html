@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ariadne 讀碼練習</title>
-<meta name="claude:search" content="ariadne.nvim 的互動教學。在瀏覽器裡的模擬 Neovim 照任務按鍵，練習查定義、追呼叫鏈、記讀碼記號、搜尋專案與讀 binary。七課，進度畫成穿過迷宮的紅線。">
+<meta name="claude:search" content="ariadne.nvim 的互動教學。在瀏覽器裡的模擬 Neovim 照任務按鍵，練習看專案全貌、查定義、追呼叫鏈、記讀碼記號、搜尋專案與讀 binary。八課，進度畫成穿過迷宮的紅線。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0a1c30);--ink:light-dark(#0d2036,#e8f0f8);--soft:light-dark(#4b6076,#a9bdd1);
 --sea:light-dark(#0f62a8,#0d4474);--pale:light-dark(#e3f0fa,#12304d);--line:light-dark(#b9d2e6,#2a4c6d);--red:#e02f3c;--ok:light-dark(#0f62a8,#8cc8ff)}
@@ -17,7 +17,7 @@ button:focus-visible,input:focus-visible,#sim:focus-visible,a:focus-visible{outl
 .go{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
 .hero{background:var(--sea);color:#fff;overflow:hidden}.hero .in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:32px;align-items:center}
 .hero p{font-size:18px}.hero svg{width:100%;max-width:400px;justify-self:center;display:block}
-#nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin:0 0 22px;padding:0;list-style:none}
+#nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;gap:8px;margin:0 0 22px;padding:0;list-style:none}
 #nav button{width:100%;height:100%;text-align:left;line-height:1.35;font-size:15px;padding:10px}#nav button[aria-current=true]{background:var(--sea);border-color:var(--sea);color:#fff;font-weight:700}
 #nav .d::after{content:" ✓";color:var(--red);font-weight:800}#nav [aria-current=true].d::after{color:#fff}
 .work{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:26px;align-items:start}
@@ -99,7 +99,9 @@ bear -- make</pre>
 <script>
 {
 const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const prog=(()=>{try{return new Set(JSON.parse(localStorage.ariadneTutorial||'[]'))}catch{return new Set()}})();
+// 進度記課程 id。舊版記的是第幾課（數字），照當時的順序換成 id，插入新課也不會錯位
+const OLD_ORDER=['keys','def','chain','trail','search','bin','free'];
+const prog=(()=>{try{return new Set(JSON.parse(localStorage.ariadneTutorial||'[]').map(x=>typeof x==='number'?OLD_ORDER[x]:x).filter(Boolean))}catch{return new Set()}})();
 const save=()=>{try{localStorage.ariadneTutorial=JSON.stringify([...prog])}catch{}};
 
 /* ───────── 範例專案 ───────── */
@@ -168,7 +170,13 @@ typedef struct conn {
 struct handler_ops {
   int (*open)(conn *c);
   int (*read)(conn *c, int len);
-};`};
+};`,
+'README.md':`# demo server
+
+一個很小的 HTTP 檔案伺服器。
+請求進來先解析長度，再交給註冊好的 handler 讀檔。`,
+'Makefile':`demo: src/*.c
+	cc -o demo src/*.c`};
 // 名字 -> [檔案, 定義那一行的片段]
 const DEF={main:['src/main.c','int main('],file_ops:['src/main.c','handler_ops file_ops'],register_handler:['src/server.c','void register_handler('],
 handle_request:['src/server.c','int handle_request('],server_loop:['src/server.c','int server_loop('],active:['src/server.c','*active;'],parse_header:['src/http.c','int parse_header('],
@@ -248,10 +256,34 @@ function hex(addr){S.side={k:'hex',o:addr-0x400000};S.focus='side';emit('hex')}
 function hfind(q){const p=q.trim().split(/\s+/).map(x=>x==='??'?-1:/^[0-9a-f]{2}$/i.test(x)?parseInt(x,16):NaN);if(!q.trim()||p.some(Number.isNaN))return say('hexpeek: 看不懂的 pattern，格式像 81 fe ?? ??');
  const n=4096,s=S.side.o-0x1000;for(let k=1;k<=n;k++){const o=(s+k)%n;if(p.every((b,i)=>o+i<n&&(b<0||MEM[o+i]===b))){S.side.o=0x1000+o;emit('hfind');return say('')}}say('hexpeek: 找不到 '+q)}
 
+/* ───────── codemap：專案鳥瞰 ───────── */
+const HOT=[['src/server.c',9],['src/http.c',6],['src/file.c',3]];   // 假的 git 歷史：近 500 個 commit 裡改了幾次
+const langOf=f=>/\.[ch]$/.test(f)?'C':/\.md$/.test(f)?'Markdown':f==='Makefile'?'Makefile':'';
+// 鳥瞰的每一列。f 有值的可以跳；e = 入口點那一列（打開時游標停在這）
+function mapRows(F=S.files){const fs=Object.keys(F),n=f=>F[f].length,tot=fs.reduce((a,f)=>a+n(f),0),R=[];
+ const h=t=>R.push({t,h:1}),it=(t,f,row=0,x={})=>R.push({t,f,row,...x}),mr=F['src/main.c'].findIndex(l=>l.includes('int main('));
+ const by={};for(const f of fs){const l=langOf(f),b=by[l]||(by[l]=[0,0]);b[0]++;b[1]+=n(f)}
+ h('下一步');it('  • 先讀 README.md：作者想讓你知道的事','README.md');
+ it(`  • 從入口 main（src/main.c:${mr+1}）開始，<leader>co 看它呼叫了誰`,'src/main.c',mr,{lb:'main'});
+ it(`  • 最常改的是 ${HOT[0][0]}（${HOT[0][1]} 次）：通常是核心`,HOT[0][0]);
+ h('語言');for(const[k,[c,l]]of Object.entries(by).sort((a,b)=>b[1][1]-a[1][1])){const r=l/tot,w=Math.max(1,Math.round(r*10));
+  it(`  ${k.padEnd(10)}${String(c).padStart(2)} 檔 ${String(l).padStart(4)} 行  ${'█'.repeat(w)}${'░'.repeat(10-w)} ${String(Math.round(r*100)).padStart(3)}%`)}
+ h('入口點（程式從哪裡進來）');it(`  ${'main'.padEnd(14)}src/main.c:${mr+1}`,'src/main.c',mr,{lb:'main',e:1});
+ h('建置與說明');it(`  ${'make'.padEnd(14)}Makefile`,'Makefile');it(`  ${'說明'.padEnd(12)}README.md`,'README.md');
+ const src=fs.filter(f=>f.startsWith('src/'));h('目錄（依行數）');it(`  ▾ ./${' '.repeat(16)}${fs.length} 檔 ${String(tot).padStart(4)} 行  C`);
+ it(`    ▸ src/${' '.repeat(12)}${src.length} 檔 ${String(src.reduce((a,f)=>a+n(f),0)).padStart(4)} 行  C`);
+ for(const f of fs.filter(f=>!f.includes('/')).sort((a,b)=>n(b)-n(a)))it(`      ${f.padEnd(24)}${String(n(f)).padStart(3)} 行`,f);
+ h('最常改的程式碼（近 500 個 commit）');for(const[f,c]of HOT)it(`  ${String(c).padStart(3)}×  ${f}`,f);
+ return R}
+function openMap(){S.side={k:'map',i:mapRows().findIndex(r=>r.e)};S.focus='side';emit('map')}
+function mapQf(){const R=mapRows(),e=R.find(r=>r.e);
+ openQf([{f:e.f,row:e.row,col:0,t:`${e.f}|${e.row+1}| [入口] main`},...HOT.map(([f,c])=>({f,row:0,col:0,t:`${f}|1| [常改] 近 500 個 commit 裡改了 ${c} 次`})),{f:'Makefile',row:0,col:0,t:'Makefile|1| [建置] make'}]);emit('mapqf')}
+
 /* ───────── 按鍵表：提示與實際行為同一份 ───────── */
 const need=f=>()=>{if(!S.bin)return say('binlens: 先用 <leader>bl 掛上一個 binary');f()};
 const KEYS=[
-['<leader>r','readtrail 讀碼軌跡'],['<leader>c','callchain 呼叫鏈'],['<leader>b','binlens 讀 binary'],['<leader>h','hexpeek hex 檢視'],['<leader>f','找檔案 / 搜尋'],['<leader>q','quickfix 工作清單'],
+['<leader>m','codemap 專案鳥瞰'],['<leader>r','readtrail 讀碼軌跡'],['<leader>c','callchain 呼叫鏈'],['<leader>b','binlens 讀 binary'],['<leader>h','hexpeek hex 檢視'],['<leader>f','找檔案 / 搜尋'],['<leader>q','quickfix 工作清單'],
+['<leader>mm','專案鳥瞰：語言、入口點、目錄、熱點',openMap],['<leader>mq','入口點與熱點灌進 quickfix',mapQf],
 ['<leader>ra','記一個點',()=>{mark();say(`readtrail: #${S.marks.length} 已記下`)}],
 ['<leader>rA','記一個點並輸入註記',()=>{S.prompt={l:'註記: ',v:'',f:v=>{mark(v);emit('note')}}}],
 ['<leader>rl','打開軌跡清單',()=>{S.float={k:'marks',i:0};S.focus='float';emit('marks')}],
@@ -279,6 +311,7 @@ const HELP={code:[['K','看型別與說明'],['gd','跳到定義'],['grr','所�
 chain:[['<CR>','跳到這個節點的呼叫點'],['p','預覽（焦點留在樹上）'],['<Tab>','展開 / 收合這個節點'],['r','列出非呼叫的引用'],['d','反轉方向'],['q','關掉樹視窗']],
 syms:[['<CR>','反組譯這個符號'],['x','跳到這個符號的位元組'],['X','誰呼叫這個符號'],['f','過濾'],['q','關掉這個視窗']],
 asm:[['<CR>','跟著 call/jmp 走'],['<BS>','退回上一個'],['x','這一行的位元組'],['X','誰跳到這一行'],['s','回符號表'],['q','關掉這個視窗']],
+map:[['<CR>','打開這個檔（入口點停在那一行）'],['a','記進 readtrail，當成讀碼起點'],['Q','入口點、熱點、建置檔灌進 quickfix'],['j / k / G','上下移動 / 到最底'],['q','關掉鳥瞰']],
 hex:[['K','解讀游標位元組'],['s','搜尋位元組'],['q','關掉']],files:[['<CR>','打開檔案'],['q','關掉']],qf:[['<CR>','跳到這一筆'],[']q / [q','下一筆 / 上一筆（在程式碼裡按）']]};
 const MARKHELP='<CR> 跳 · dd 刪 · r 註記 · J/K 搬 · q 關 · x 匯出';
 const HOVER={parse_header:'int parse_header(const char *buf)',handle_request:'static int handle_request(conn *c)',server_loop:'int server_loop(int port)',read_file:'int read_file(conn *c, int len)',open_file:'int open_file(conn *c)',dump_file:'void dump_file(conn *c)',register_handler:'void register_handler(struct handler_ops *ops)',main:'int main(void)',active:'static struct handler_ops *active',file_ops:'static struct handler_ops file_ops',MAX_LEN:'#define MAX_LEN 4096',conn:'typedef struct conn conn',handler_ops:'struct handler_ops {}',atoi:'int atoi(const char *nptr)'};
@@ -324,6 +357,11 @@ function skey(k){const s=S.side;if(k==='C-w'){S.focus='code';return}
   if(k==='r'){say('callchain: '+n.name+' 沒有其他引用');return}
   if(k==='d')return chain(s.root.dir==='in'?'out':'in',s.root.name);
   s.i=mv(k,s.i,ns.length);return}
+ if(s.k==='map'){const R=mapRows(),r=R[s.i];
+  if(k==='Enter'){if(!r.f)return say('codemap: 這一行沒有可以打開的檔');go(r.f,r.row);return emit('mapopen:'+r.f)}
+  if(k==='a'){if(!r.f)return say('codemap: 游標要在檔案或入口點上');S.marks.push({f:r.f,row:r.row,col:0,text:S.files[r.f][r.row].trim(),note:r.lb?'codemap：'+r.lb:'codemap：從這裡開始讀',lost:false});
+   say(`readtrail: #${S.marks.length} 已記下 ${r.f}:${r.row+1}`);return emit('mapmark')}
+  if(k==='Q')return mapQf();s.i=mv(k,s.i,R.length);return}
  if(s.k==='files'){const f=Object.keys(S.files);if(k==='Enter'){const x=f[s.i];go(x,0);return emit('open:'+x)}s.i=mv(k,s.i,f.length);return}
  if(s.k==='syms'){const l=syms(),x=l[s.i];if(k==='f'){S.prompt={l:'過濾符號: ',v:'',f:v=>{s.q=v;s.i=0;emit('filter')}};return}
   if(x&&k==='Enter')return disasm(x.n);if(x&&k==='x')return hex(x.addr);if(x&&k==='X')return xref(x.addr);s.i=mv(k,s.i,l.length);return}
@@ -341,6 +379,8 @@ function codeRow(l,r){const on=r===S.row,mi=S.marks.findIndex(m=>m.f===S.file&&m
 const rows=(a,i)=>a.map((t,n)=>`<div class="r${n===i?' cur':''}" data-i="${n}">${t}</div>`).join('');
 function side(){const s=S.side;if(!s)return '';let h='',b='';
  if(s.k==='chain'){h=` ${s.root.name}  [${s.root.dir==='in'?'← 誰呼叫':'→ 呼叫誰'}]\n <CR> 跳 · <Tab> 展開/收合 · r 引用 · d 換方向 · q 關`;const ns=flat(s.root),w=Math.max(...ns.map(n=>nline(n).length-(n.file+':'+(lineOf(n.file,n.t)+1)).length))+2;b=rows(ns.map(n=>{const t=esc(nline(n,w));return n.ref?`<span class="w">${t}</span>`:t}),s.i)}
+ if(s.k==='map'){const R=mapRows(),fs=Object.keys(S.files);h=` codemap  demo\n ${fs.length} 檔 · ${fs.reduce((a,f)=>a+S.files[f].length,0)} 行 · git 23 個 commit\n <CR> 開 · a 記進 readtrail · Q →qf · q 關`;
+  b=rows(R.map(r=>r.h?`<b>${esc(r.t)}</b>`:esc(r.t)),s.i)}
  if(s.k==='files'){h=' 檔案樹';b=rows(Object.keys(S.files).map(f=>'  '+esc(f)),s.i)}
  if(s.k==='out'){h=' 函式大綱';b=rows(FN.filter(f=>DEF[f][0]===S.file).map(f=>'[F] '+f).concat(FN.some(f=>DEF[f][0]===S.file)?[]:['（這個檔沒有函式）']),-1)}
  if(s.k==='syms'){const l=syms();h=`prog  ·  ${l.length}/${Object.keys(SYM).length} symbols (static)  ·  <CR> 反組譯 · x hex · f 過濾 · q 關`;b=rows(l.map(x=>`${hx(x.addr,16)} T ${String(x.size).padEnd(8)} ${x.n}`),s.i)}
@@ -365,38 +405,44 @@ function after(){check();draw()}
 
 /* ───────── 課程 ───────── */
 const LESSONS=[
-{t:'忘記按鍵怎麼辦',i:'先學這個，其他的就不用背了。Neovim 的「前綴鍵」按下後停一下，畫面會列出接下來能按什麼。這裡的 <leader> 是空白鍵。',s:()=>at('src/server.c','parse_header(c','parse_header'),end:'記住兩件事就好：<leader> 停一下，以及 g?。',st:[
+{id:'keys',t:'忘記按鍵怎麼辦',i:'先學這個，其他的就不用背了。Neovim 的「前綴鍵」按下後停一下，畫面會列出接下來能按什麼。這裡的 <leader> 是空白鍵。',s:()=>at('src/server.c','parse_header(c','parse_header'),end:'記住兩件事就好：<leader> 停一下，以及 g?。',st:[
  {d:'按一下空白鍵，然後停住不動，等提示跳出來。',k:[' '],w:/^popup/,y:'打得快時提示不會出現，不會擋路。'},
  {d:'看到 callchain 那一組了嗎？按 c 進去，看它底下有什麼。',k:['c'],w:/^popup/,y:'帶 ▸ 的是群組，還可以往下走。'},
  {d:'先不執行。按 Esc 離開，再按 g? 看「這個視窗現在能按什麼」。',k:['Esc','g','?'],w:/^help/,y:'在呼叫鏈、反組譯等視窗按 g?，列出來的內容會不一樣。'},
  {d:'按 q 關掉，再按空白鍵和 ? 打開指令面板。',k:['q',' ','?'],w:/^pal$/,y:'連是哪一組都想不起來時用這個。'},
  {d:'輸入「呼叫了誰」，按 Enter 直接執行。',k:[{t:'呼叫了誰'},'Enter'],w:/^palette/,y:'可以用中文搜尋你想做的事。'}]},
-{t:'查定義，再回得來',i:'讀程式最常做的事：看到一個名字，想知道它是什麼，看完再回到原本的地方。',s:()=>at('src/server.c','parse_header(c','parse_header'),end:'K 看一眼、gd 跳過去、Ctrl-o 回來。迷路時一直按 Ctrl-o 就對了。',st:[
+{id:'map',t:'剛接手，先看全貌',i:'打開陌生專案，第一個問題是「從哪裡開始讀」。codemap 一次列出用了哪些語言、程式從哪裡進來、怎麼建置、哪些檔最常改，再告訴你下一步。',s:()=>at('src/main.c','#include'),end:'剛接手先按 <leader>mm：讀 README、記下入口、看最常改的檔。接下來就是後面幾課的 gd、呼叫鏈和記號。',st:[
+ {d:'按空白鍵 m m 打開專案鳥瞰。',k:[' ','m','m'],w:/^map$/,y:'真的用時會掃整個專案；git 的熱點來自最近 500 個 commit。'},
+ {d:'游標停在「入口點」的 main 上，這是程式進來的地方。按 a 把它記進 readtrail，當成這次讀碼的起點。',k:['a'],w:/^mapmark/,y:'左邊的程式碼還沒動，但記號已經留下了，之後 ]r 就能跳回來。'},
+ {d:'按 Enter 跳到 main。',k:['Enter'],w:/^mapopen:src\/main\.c/,y:'程式碼視窗停在 int main 那一行，鳥瞰還留在右邊。'},
+ {d:'回到鳥瞰看最常改的檔：按 Ctrl-w 回到側邊，按 G 到最底，用 k 往上兩格到 src/server.c，按 Enter。',k:['C-w','G','k','k','Enter'],w:/^mapopen:src\/server\.c/,y:'最常被改的檔通常是核心，也通常最難懂，值得早點看。'},
+ {d:'按空白鍵 m q，把入口點、熱點和建置檔一起放進 quickfix。',k:[' ','m','q'],w:/^mapqf/,y:'之後用 ]q、[q 一筆一筆看完，就把專案的骨架走過一遍了。'}]},
+{id:'def',t:'查定義，再回得來',i:'讀程式最常做的事：看到一個名字，想知道它是什麼，看完再回到原本的地方。',s:()=>at('src/server.c','parse_header(c','parse_header'),end:'K 看一眼、gd 跳過去、Ctrl-o 回來。迷路時一直按 Ctrl-o 就對了。',st:[
  {d:'游標在 parse_header 上。按大寫 K，不離開原地看它的型別。',k:['K'],w:/^hover:parse_header/,y:'只想知道參數和回傳值時，這樣最快。'},
  {d:'想看它怎麼寫的，按 g d 跳到定義。',k:['g','d'],w:/^gd:parse_header/,y:'它在另一個檔案 http.c，畫面已經換過去了。'},
  {d:'看完了，按 Ctrl-o 回到剛才的位置。',k:['C-o'],w:/^back/,y:'跳了好幾層也能一步一步退回來；Ctrl-i 是再往前。'},
  {d:'還有哪些地方用到 parse_header？按 g r r 列出來。',k:['g','r','r'],w:/^grr:parse_header/,y:'結果放在下方的 quickfix 清單。'},
  {d:'用 j 往下移一筆，按 Enter 跳過去。',k:['j','Enter'],w:/^qgo/,y:'游標回到程式碼後，用 ]q 和 [q 就能繼續走完清單。'}]},
-{t:'追出誰呼叫它',i:'「這個函式最後是誰觸發的？」要問的是一整條鏈。callchain 會一次把它展開成樹。',s:()=>at('src/http.c','int parse_header','parse_header'),end:'· 和 ▾ 是真的呼叫，◇ 是只有註冊。看到 ◇ 就去找誰透過那個欄位呼叫。',st:[
+{id:'chain',t:'追出誰呼叫它',i:'「這個函式最後是誰觸發的？」要問的是一整條鏈。callchain 會一次把它展開成樹。',s:()=>at('src/http.c','int parse_header','parse_header'),end:'· 和 ▾ 是真的呼叫，◇ 是只有註冊。看到 ◇ 就去找誰透過那個欄位呼叫。',st:[
  {d:'游標在 parse_header 上。按空白鍵 c i，問「誰呼叫它」。',k:[' ','c','i'],w:/^chain:in:parse_header/,y:'往右縮一層，就是再往上一層的呼叫者。最後追到 main。'},
  {d:'用 j 移到 handle_request，按 Enter 跳到呼叫發生的那一行。',k:['j','Enter'],w:/^node:handle_request/,y:'跳到的是「呼叫的那一行」，不是函式開頭。'},
  {d:'注意第 13 行的 active->read(c, len)：它透過函式指標呼叫，看不出是誰。我們從 read_file 反過來查。按空白鍵 f s，輸入 read_file 再按 Enter。',k:[' ','f','s',{t:'read_file'},'Enter'],w:/^sym:read_file/,y:'f s 是在整個專案裡找函式。'},
  {d:'按空白鍵 c i，看誰呼叫 read_file。',k:[' ','c','i'],w:/^chain:in:read_file/,y:'dump_file 是真的呼叫。◇ file_ops 只是把函式存進 .read 欄位，之後才會被 active->read() 叫到。'},
  {d:'用 j 移到 ◇ file_ops，按 Enter 看它在哪裡註冊。',k:['j','j','Enter'],w:/^node:file_ops/,y:'下一步就是找誰用了 ->read，也就是剛才的第 13 行。這一段要自己接，工具沒辦法確定。'}]},
-{t:'把讀過的路記下來',i:'讀到第五個檔案時，通常已經忘了第一個為什麼重要。readtrail 讓你在關鍵的地方留下記號和原因。',s:()=>at('src/server.c','parse_header(c','parse_header'),end:'記號不怕程式碼更新：找得到就跟過去，找不到會標 ⚠，不會默默指錯地方。',st:[
+{id:'trail',t:'把讀過的路記下來',i:'讀到第五個檔案時，通常已經忘了第一個為什麼重要。readtrail 讓你在關鍵的地方留下記號和原因。',s:()=>at('src/server.c','parse_header(c','parse_header'),end:'記號不怕程式碼更新：找得到就跟過去，找不到會標 ⚠，不會默默指錯地方。',st:[
  {d:'這一行是請求的起點。按空白鍵 r A（大寫），輸入「請求從這裡開始」，按 Enter。',k:[' ','r','A',{t:'請求從這裡開始'},'Enter'],w:/^note/,y:'左邊出現 1▸，行尾顯示你的註記。小寫 a 則是不寫註記、直接記。'},
  {d:'按 g d 進到 parse_header，用 j 往下三行到 atoi，再按空白鍵 r a 記下來。',k:['g','d','j','j','j',' ','r','a'],w:/^mark:src\/http\.c/,y:'atoi 不檢查錯誤，值得記一筆。'},
  {d:'按空白鍵 r l 打開清單。',k:[' ','r','l'],w:/^marks/,y:'順序就是你的閱讀順序，可以用大寫 J、K 上下搬。'},
  {d:'按 q 關掉。現在模擬同事更新了程式碼：點下面的 git pull。',k:['q','PULL'],w:/^pull/,y:'server.c 上面多了三行；http.c 的 atoi 那一行被改寫。'},
  {d:'再按空白鍵 r l 打開清單，看看兩個記號變成怎樣。',k:[' ','r','l'],w:/^marks/,y:'第一個從第 10 行自動移到第 13 行。第二個那一行已經不存在，所以標 ⚠。'},
  {d:'按 x 匯出成 markdown 筆記。',k:['x'],w:/^export/,y:'真的用時會存成專案裡的 .readtrail.md，附上程式碼片段。'}]},
-{t:'在大專案裡找東西',i:'剛打開陌生專案，先看它長什麼樣，再用搜尋切進去。這一課的功能來自 example-config.lua 裡搭配的外掛。',s:()=>at('src/main.c','#include'),end:'固定流程：看檔案樹 → 搜尋關鍵字 → 看這個檔的大綱 → 追呼叫鏈 → 記下來。',st:[
+{id:'search',t:'在大專案裡找東西',i:'看過全貌之後，用檔案樹、大綱和搜尋切進去。這一課的功能來自 example-config.lua 裡搭配的外掛。',s:()=>at('src/main.c','#include'),end:'固定流程：鳥瞰 → 看檔案樹 → 搜尋關鍵字 → 看這個檔的大綱 → 追呼叫鏈 → 記下來。',st:[
  {d:'按空白鍵 e 打開檔案樹。',k:[' ','e'],w:/^files/,y:'先看檔名猜分工：http 解析協定、file 讀檔、server 是主迴圈。'},
  {d:'用 j 移到 src/server.c，按 Enter 打開。',k:['j','Enter'],w:/^open:src\/server\.c/},
  {d:'按空白鍵 a，看這個檔有哪些函式。',k:[' ','a'],w:/^outline/,y:'長檔案先看大綱，再決定從哪個函式讀起。'},
  {d:'想知道長度上限在哪裡檢查。按空白鍵 f g，輸入 MAX_LEN。',k:[' ','f','g',{t:'MAX_LEN'}],w:/^typed:max_len/i,y:'全文搜尋不需要 LSP，沒設定好的專案也能用。'},
  {d:'第一筆 if (len > MAX_LEN) 就是檢查的地方，按 Enter 跳過去。想選別筆就用方向鍵。',k:['Enter'],w:/^open:src\/file\.c/,y:'找到了：太長的請求會被截斷，而不是被拒絕。'}]},
-{t:'沒有原始碼時',i:'只有執行檔也能讀。binlens 列出函式、顯示組合語言；hexpeek 看原始位元組。這是反組譯，看到的是組合語言，不會還原成 C。',s:()=>at('src/server.c','int handle_request','handle_request'),end:'C 裡的 active->read() 在這裡是 call [rax+0x8]，同樣看不出目標。原始碼和 binary 卡住的是同一個地方。',st:[
+{id:'bin',t:'沒有原始碼時',i:'只有執行檔也能讀。binlens 列出函式、顯示組合語言；hexpeek 看原始位元組。這是反組譯，看到的是組合語言，不會還原成 C。',s:()=>at('src/server.c','int handle_request','handle_request'),end:'C 裡的 active->read() 在這裡是 call [rax+0x8]，同樣看不出目標。原始碼和 binary 卡住的是同一個地方。',st:[
  {d:'按空白鍵 b l 掛上 binary，打開符號表。',k:[' ','b','l'],w:/^syms/,y:'真的用時打 :BinLens ./prog。每一列是位址、型別、大小、名字。'},
  {d:'用 j 移到 handle_request，按 Enter 反組譯。',k:['j','Enter'],w:/^asm:handle_request/,y:'左邊是位址和機器碼，右邊是指令。'},
  {d:'用 j 往下走到 call … <parse_header> 那一行，按 Enter 跟進去。',k:['j','j','j','j','j','Enter'],w:/^follow:parse_header/,y:'跟原始碼的 gd 是同一個感覺。'},
@@ -405,7 +451,7 @@ const LESSONS=[
  {d:'按 Enter 跳過去，再按 x 看這條指令的原始位元組。',k:['Enter','x'],w:/^hex/,y:'e8 就是 call 指令，後面四個位元組是距離。'},
  {d:'按 s 搜尋位元組，輸入 81 fe ?? ?? 00 00，按 Enter。?? 代表任何值都可以。',k:['s',{t:'81 fe ?? ?? 00 00'},'Enter'],w:/^hfind/,y:'81 fe 是「拿 esi 和一個數字比較」，也就是 len > MAX_LEN 那一行。'},
  {d:'數字從第三個位元組開始。用 l 往右兩格，按 K 解讀。',k:['l','l','K'],w:/^inspect:/,y:'u32 LE 是 4096，正好是 MAX_LEN。'}]},
-{t:'自己走一次',i:'沒有按鍵提示了。問題：使用者送來的長度，最後會不會傳進 read()？忘了就用空白鍵或 g? 查，真的卡住再看提示。',s:()=>at('src/main.c','int main(','main'),end:'你走完整條線了：長度由 atoi 解析、經過 active->read() 傳進 read_file()，大於上限會被截斷，負數則在前面就擋掉。',free:1,st:[
+{id:'free',t:'自己走一次',i:'沒有按鍵提示了。問題：使用者送來的長度，最後會不會傳進 read()？忘了就用空白鍵或 g? 查，真的卡住再看提示。',s:()=>at('src/main.c','int main(','main'),end:'你走完整條線了：長度由 atoi 解析、經過 active->read() 傳進 read_file()，大於上限會被截斷，負數則在前面就擋掉。',free:1,st:[
  {d:'找到 parse_header 這個函式，把游標移到它的定義。',k:[' ','f','s',{t:'parse_header'},'Enter'],w:/^(sym|gd):parse_header/,y:'搜尋、檔案樹、跳定義都可以。'},
  {d:'找出誰呼叫 parse_header，並跳到那一行。',k:[' ','c','i','j','Enter'],w:/^(node:handle_request|qgo)/,y:'回傳值存進 len，小於 0 會提早離開。'},
  {d:'在這裡留一個有註記的記號，寫下你的發現。',k:[' ','r','A',{t:'len 來自使用者'},'Enter'],w:/^note/},
@@ -414,16 +460,16 @@ const LESSONS=[
 
 const KN={' ':'空白鍵',Enter:'Enter',Esc:'Esc',BS:'Backspace',Tab:'Tab','C-o':'Ctrl-o','C-i':'Ctrl-i',Down:'↓',PULL:'git pull'};
 function check(){const st=LESSONS[L].st[T];const e=evs;evs=[];if(!st||busy&&!busy.last)return;if(e.some(x=>st.w.test(x)))advance()}
-function advance(){const y=LESSONS[L].st[T].y;T++;showHint=false;snap=structuredClone(clean());if(T>=LESSONS[L].st.length){prog.add(L);save()}panel(y)}
+function advance(){const y=LESSONS[L].st[T].y;T++;showHint=false;snap=structuredClone(clean());if(T>=LESSONS[L].st.length){prog.add(LESSONS[L].id);save()}panel(y)}
 const clean=()=>{const p=S.pick,q=S.prompt;S.pick=null;S.prompt=null;const c=structuredClone(S);S.pick=p;S.prompt=q;if(p)c.repick=p.title;return c};
 function panel(y){const l=LESSONS[L],st=l.st[T],n=l.st.length;
  $('lt').textContent=`第 ${L+1} 課：${l.t}`;$('li').textContent=l.i;$('pb').style.width=100*T/n+'%';
  $('step').hidden=!st;$('done').hidden=!!st;$('demo').hidden=!st;$('hintb').hidden=!st||!l.free||showHint;
  if(st){$('sn').textContent=`步驟 ${T+1} / ${n}`;$('sd').textContent=st.d;$('why').textContent=y?'剛才：'+y:'';
   $('sk').innerHTML=l.free&&!showHint?'':st.k.map((k,i)=>`<button type="button" data-k="${i}">${esc(k.t?'輸入「'+k.t+'」':KN[k]||k)}</button>`).join('')}
- else{$('dt').textContent=(y?y+' ':'')+l.end;$('next').textContent=L<6?'下一課：'+LESSONS[L+1].t:'回到第 1 課'}
- $('nav').innerHTML=LESSONS.map((x,i)=>`<li><button type="button" data-l="${i}" class="${prog.has(i)?'d':''}" aria-current="${i===L}">${i+1}. ${esc(x.t)}</button></li>`).join('');
- $('thread').style.strokeDashoffset=100-100*prog.size/7}
+ else{$('dt').textContent=(y?y+' ':'')+l.end;$('next').textContent=L<LESSONS.length-1?'下一課：'+LESSONS[L+1].t:'回到第 1 課'}
+ $('nav').innerHTML=LESSONS.map((x,i)=>`<li><button type="button" data-l="${i}" class="${prog.has(x.id)?'d':''}" aria-current="${i===L}">${i+1}. ${esc(x.t)}</button></li>`).join('');
+ $('thread').style.strokeDashoffset=100-100*LESSONS.filter(x=>prog.has(x.id)).length/LESSONS.length}
 function load(i){clearTimeout(popT);L=i;T=0;showHint=false;evs=[];S=fresh();LESSONS[i].s();snap=structuredClone(clean());panel();draw()}
 function feed(k){if(k==='PULL'){pull();return after()}if(k.t){if(S.prompt)S.prompt.v=k.t;else if(S.pick){S.pick.q=k.t;S.pick.i=0;emit('typed:'+k.t)}return after()}press(k)}
 async function demo(){if(busy)return;const l=L,st=LESSONS[L].st[T];if(!st)return;busy={last:false};const s=structuredClone(snap),rp=s.repick;delete s.repick;
@@ -450,22 +496,22 @@ $('sim').addEventListener('click',e=>{const r=e.target.closest('.code .r');if(r&
  if(!$('fi'))$('sim').focus({preventScroll:true});else $('fi').focus({preventScroll:true})});
 $('sk').onclick=e=>{const b=e.target.closest('button');if(!b||busy)return;feed(LESSONS[L].st[T].k[+b.dataset.k])};
 $('nav').onclick=e=>{const b=e.target.closest('button');if(b)load(+b.dataset.l)};
-$('next').onclick=()=>{load((L+1)%7);$('sim').focus({preventScroll:true})};
+$('next').onclick=()=>{load((L+1)%LESSONS.length);$('sim').focus({preventScroll:true})};
 $('demo').onclick=demo;$('redo').onclick=()=>load(L);$('hintb').onclick=()=>{showHint=true;panel()};
 $('start').onclick=()=>{$('lab').scrollIntoView();$('sim').focus({preventScroll:true})};
 
-/* ───────── 迷宮：七圈，一課一圈 ───────── */
+/* ───────── 迷宮：一課一圈 ───────── */
 {const pt=(r,a)=>[200+r*Math.cos(a),200+r*Math.sin(a)].map(v=>v.toFixed(1)).join(' '),G=.3,top=-Math.PI/2;let w='',t='M200 2';
- for(let i=0;i<7;i++){const R=190-i*24,m=R-12,cw=i%2===0,a=top+(cw?G:-G),b=top+(cw?-G:G)+(cw?2:-2)*Math.PI;
+ for(let i=0;i<LESSONS.length;i++){const R=190-i*22,m=R-12,cw=i%2===0,a=top+(cw?G:-G),b=top+(cw?-G:G)+(cw?2:-2)*Math.PI;
   const gate=i===0?top:top+(i%2?-G:G)*1,h=15/R;w+=`M${pt(R,gate+h)}A${R} ${R} 0 1 1 ${pt(R,gate-h)}`;
   if(i===0)t+=`L${pt(m,top)}A${m} ${m} 0 0 1 ${pt(m,a)}`;else t+=`L${pt(m,a)}`;
   t+=`A${m} ${m} 0 1 ${cw?1:0} ${pt(m,b)}`}
  $('maze').innerHTML=`<circle cx="200" cy="200" r="196" fill="#0a4a82"/><path d="${w}" fill="none" stroke="#bfe0f7" stroke-width="5" stroke-linecap="round"/><path d="${t}" fill="none" stroke="#ffffff" stroke-opacity=".16" stroke-width="5"/><path id="thread" d="${t}" pathLength="100" fill="none" stroke="#ff4b57" stroke-width="6" stroke-linejoin="round" stroke-dasharray="100" stroke-dashoffset="100"/><circle cx="200" cy="200" r="17" fill="#ff4b57"/><circle cx="195" cy="194" r="5" fill="#ffc0c5"/>`}
 
-const EXTRA=[['K','看型別與說明，不離開原地'],['Ctrl-o / Ctrl-i','往回 / 往前一個位置'],['gri / grt','跳到實作 / 型別定義'],['<leader>k','速查表選單'],['<leader>K','常駐速查側欄，跟著視窗換內容'],['<leader>rn','改這個記號的註記'],['<leader>hh','用 hex 檢視打開這個檔'],['<leader>bt','binary 裡的字串清單，Enter 跳到它的 hex'],...HELP.chain.map(([a,b])=>['呼叫鏈視窗 '+a,b]),...HELP.asm.map(([a,b])=>['反組譯視窗 '+a,b])];
+const EXTRA=[['<leader>mx','鳥瞰匯出成 markdown'],...HELP.map.map(([a,b])=>['鳥瞰視窗 '+a,b]),['K','看型別與說明，不離開原地'],['Ctrl-o / Ctrl-i','往回 / 往前一個位置'],['gri / grt','跳到實作 / 型別定義'],['<leader>k','速查表選單'],['<leader>K','常駐速查側欄，跟著視窗換內容'],['<leader>rn','改這個記號的註記'],['<leader>hh','用 hex 檢視打開這個檔'],['<leader>bt','binary 裡的字串清單，Enter 跳到它的 hex'],...HELP.chain.map(([a,b])=>['呼叫鏈視窗 '+a,b]),...HELP.asm.map(([a,b])=>['反組譯視窗 '+a,b])];
 const table=()=>{const q=$('find').value.trim().toLowerCase();$('kt').innerHTML=[...KEYS.filter(k=>k[2]).map(k=>[k[0],k[1]]),...EXTRA].filter(r=>r.join(' ').toLowerCase().includes(q)).map(r=>`<tr><td><kbd>${esc(r[0])}</kbd></td><td>${esc(r[1])}</td></tr>`).join('')||'<tr><td colspan="2">沒有符合的按鍵，換個說法試試。</td></tr>'};
 $('find').oninput=table;table();
-const first=[0,1,2,3,4,5,6].find(i=>!prog.has(i));load(first??0);
+const first=LESSONS.findIndex(x=>!prog.has(x.id));load(first<0?0:first);
 }
 </script>
 </body>
