@@ -99,6 +99,8 @@ return {
       ---------------------------------------------------------------- LSP（C/C++ 與 Python）
       --
       -- 跳定義、callchain、aerial 都靠它。用 nvim 內建的設定方式，不需要 nvim-lspconfig。
+      -- 其實不寫這段也行：ariadne 找得到 clangd / pyright 就會自己啟用（:help ariadne-lsp）。
+      -- 寫了的話以這裡為準，ariadne 不會再碰。
       --   C/C++   clangd（apt install clangd / brew install llvm）
       --           專案根目錄要有 compile_commands.json，不然大型專案會一堆找不到：
       --             CMake       cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON

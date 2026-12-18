@@ -74,6 +74,15 @@ ariadne.setup({opts})
     {opts} 的每個 key 是外掛名字，值是那個外掛的設定表；`disable` 是不想載入的
     清單。設定順序固定，keyhint 最後（它要偵測哪些外掛在場）。
 
+                                                               *ariadne-lsp*
+    callchain 要 LSP，所以 ariadne 找得到執行檔就自動啟用 clangd、pyright
+    （或 basedpyright），不用自己寫 |vim.lsp.config()|。規則：
+    - 等你的 init.lua 跑完（|VimEnter|）才決定
+    - 你自己已經啟用同一組的任何一個（clangd / ccls、pyright / basedpyright），
+      那一組就不碰
+    - PATH 找不到時也會看 ~/.local/bin、~/.npm-global/bin（pipx 與 npm 常放那裡）
+    - `lsp = false` 整個關掉
+
                                                            *ariadne.status()*
 ariadne.status()
     回傳每個外掛的 loaded / setup 狀態，除錯用。
