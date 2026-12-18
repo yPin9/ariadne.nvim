@@ -104,7 +104,8 @@ return {
       --             CMake       cmake -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
       --                         ln -s build/compile_commands.json .
       --             Makefile    bear -- make
-      --   Python  npm install -g pyright
+      --   Python  npm install -g pyright（或 pip install basedpyright，cmd 換成 basedpyright-langserver）
+      --           pylsp / jedi-language-server 沒有 call hierarchy，callchain 用不了
       vim.lsp.config("clangd", {
         cmd = { "clangd", "--background-index" },
         filetypes = { "c", "cpp" },
