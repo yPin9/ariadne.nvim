@@ -120,6 +120,33 @@ T.eq(fed[1][2], "n", "用 noremap 送，避免又打到自己的前綴鍵")
 
 popup.getchar, popup.feed = real_getchar, real_feed
 
+---------------------------------------------------------------- 執行別人用 <SID> 綁的鍵（ftplugin/python.vim 的 ]] 那種）
+
+local sidfile = vim.fn.tempname() .. ".vim"
+vim.fn.writefile({
+  "function! s:Hit(n) abort",
+  "  let g:keyhint_sid_hit = a:n",
+  "endfunction",
+  "function! s:Keys() abort",
+  "  return \":let g:keyhint_sid_hit = 2\\<CR>\"",
+  "endfunction",
+  "nnoremap <silent> <buffer> ]x :<C-U>call <SID>Hit(1)<CR>",
+  "nnoremap <silent> <buffer> <expr> ]y <SID>Keys()",
+}, sidfile)
+vim.cmd.source(sidfile)
+local ok_x, err_x = pcall(function()
+  popup.execute_keys("]x")
+  vim.api.nvim_feedkeys("", "x", false)
+end)
+T.ok(ok_x, "執行用 <SID> 綁的鍵不報 E81" .. (ok_x and "" or ("：" .. tostring(err_x))))
+T.eq(vim.g.keyhint_sid_hit, 1, "真的呼叫到那個腳本裡的函式")
+local ok_y, err_y = pcall(function()
+  popup.execute_keys("]y")
+  vim.api.nvim_feedkeys("", "x", false)
+end)
+T.ok(ok_y, "<expr> + <SID> 的鍵也能執行" .. (ok_y and "" or ("：" .. tostring(err_y))))
+T.eq(vim.g.keyhint_sid_hit, 2, "<expr> 算出來的鍵真的送出去了")
+
 ---------------------------------------------------------------- 視窗
 
 local win = popup.show({ "<leader>", "t" }, {})

@@ -160,16 +160,36 @@ local function feed_raw(s, mode)
   M.feed(s, mode)
 end
 
+--- 鍵位裡的 <SID> 只在定義它的腳本裡有意義（例如 ftplugin/python.vim 的 ]]）。
+--- 從這裡送出去要換成 <SNR>{sid}_，不然會報 E81: Using <SID> not in a script context
+function M.script_local(rhs, sid)
+  if not rhs or not sid or sid <= 0 then return rhs end
+  return (rhs:gsub("<[Ss][Ii][Dd]>", "<SNR>" .. sid .. "_"))
+end
+
 --- 送出一段按鍵：先看有沒有人綁過它，有就直接呼叫那個 mapping，
 --- 沒有才當成內建按鍵送出去（避免和自己的前綴鍵互相遞迴）
 function M.execute_keys(keys, count)
   local m = vim.fn.maparg(keys, "n", false, true)
   if type(m) == "table" and m.lhs then
+    local mode = m.noremap == 1 and "n" or "m"
+    if m.expr == 1 then
+      -- <expr>：算出來的結果才是要送的鍵
+      local rhs
+      if m.callback then
+        rhs = m.callback()
+      else
+        rhs = vim.fn.eval(M.script_local(m.rhs, m.sid))
+      end
+      if type(rhs) ~= "string" or rhs == "" then return end
+      if m.replace_keycodes == 1 then rhs = vim.api.nvim_replace_termcodes(rhs, true, false, true) end
+      return feed_raw((count or "") .. rhs, mode)
+    end
     if m.callback then return m.callback() end
     if m.rhs and m.rhs ~= "" then
       return feed_raw(
-        vim.api.nvim_replace_termcodes((count or "") .. m.rhs, true, false, true),
-        m.noremap == 1 and "n" or "m")
+        vim.api.nvim_replace_termcodes((count or "") .. M.script_local(m.rhs, m.sid), true, false, true),
+        mode)
     end
   end
   feed_raw(vim.api.nvim_replace_termcodes((count or "") .. keys, true, false, true), "n")
