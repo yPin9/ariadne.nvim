@@ -14,6 +14,10 @@
   `<CR>` 跳過去、`a` 記進 readtrail 當起點、`Q` 灌 quickfix、`x` 匯出 `.codemap.md`。
 - **互動教材** `tutorial/index.html`：瀏覽器裡的模擬 Neovim，八課（含 codemap 的「剛接手，先看全貌」），照任務實際按鍵練習。
   單一檔案，不用安裝、不用連網。
+  - 新增「上一步」按鈕：按錯了或想再看一次，退回上一步（畫面一起退回），不用整課重來
+  - 「查定義，再回得來」加上空白鍵 v d 在右邊開分割看定義、Ctrl-w 回原本的視窗，
+    以及從 quickfix 跳過去之後用 Ctrl-o 回來
+  - 要按 Ctrl-w 的步驟註明請點按鈕（瀏覽器裡實際按 Ctrl-w 會關掉分頁）
 - **cheatsheet 常駐側欄**（`:CheatSide`、`<leader>K`）——浮動視窗按 `q` 就沒了，
   側欄則一直掛在旁邊，而且**內容跟著游標所在的視窗自動換**：
   反組譯與 hex 檢視顯示 `binutils`、原始碼與 quickfix 顯示 `nvim-reading`、
