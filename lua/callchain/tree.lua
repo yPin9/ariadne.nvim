@@ -35,6 +35,7 @@ function M.node(item, client_id, direction, parent, call)
   }
   n.key = key_of(pos, n.name)
   n.recursive = parent ~= nil and is_recursive(parent, n.key) or false
+  n.external = lsp.is_external(client_id, pos.file)
   return n
 end
 
@@ -102,42 +103,105 @@ end
 
 --- import 那一行只是把名字帶進來，不算用到
 local function is_import(pos, text)
-  return pos.file:match("%.pyi?$") and (text:match("^import%s") or text:match("^from%s.+%simport%s")) ~= nil
+  return lsp.is_python(pos.file) and (text:match("^import%s") or text:match("^from%s.+%simport%s")) ~= nil
+end
+
+--- Python 的 class 會在型別標註裡被提到一大堆次（def f(s: Store) -> Store），
+--- 那不是註冊也不是建構，列出來只是雜訊。函式不濾：{"load": handle_load} 長得跟標註很像。
+local function is_annotation(node, pos)
+  if node.kind ~= "Class" or not lsp.is_python(pos.file) then return false end
+  local before = source_line(pos):sub(1, pos.col - 1)
+  return before:match(":%s*$") ~= nil or before:match("%->%s*$") ~= nil
+    or before:match("[%w_]%[[^%]]*$") ~= nil or before:match("|%s*$") ~= nil
+end
+
+--- 這些 decorator 只是改變函式的性質，不會把它交給別人去呼叫
+local PLAIN_DECORATORS = {
+  property = true, setter = true, getter = true, deleter = true, cached_property = true,
+  staticmethod = true, classmethod = true, abstractmethod = true, override = true, overload = true,
+  final = true, wraps = true, cache = true, lru_cache = true, dataclass = true, contextmanager = true,
+  asynccontextmanager = true, total_ordering = true, singledispatch = true, unique = true,
+}
+
+--- def 上面的 decorator：@app.route("/x")、@register("load") 這種是「註冊」，
+--- 函式之後會被框架叫起來，但沒有任何一行程式碼直接呼叫它，鏈到這裡會無聲無息斷掉。
+--- 回傳 { { file, lnum, col, text }, ... }
+function M.decorators(node)
+  local file = node.def.file
+  if not lsp.is_python(file) then return {} end
+  local lines = lsp.lines(file)
+  local def_line = lines[node.def.lnum] or ""
+  if not (def_line:match("^%s*def%s") or def_line:match("^%s*async%s+def%s") or def_line:match("^%s*class%s")) then
+    return {}
+  end
+  local indent = #def_line:match("^%s*")
+  local out = {}
+  for i = node.def.lnum - 1, 1, -1 do
+    local l = lines[i]
+    if l:match("^%s*$") then break end
+    local ind = #l:match("^%s*")
+    local dec = l:match("^%s*@%s*([%w_%.]+)")
+    if dec and ind == indent then
+      if not PLAIN_DECORATORS[dec:match("([%w_]+)$")] then
+        table.insert(out, 1, { file = file, lnum = i, col = ind + 1, text = squeeze(l) })
+      end
+    elseif ind <= indent and not l:match("^%s*[%)%]}]") and not l:match("^%s*#") then
+      break   -- 上一個敘述了（比 def 縮排深的、右括號開頭的是多行 decorator 的續行）
+    end
+  end
+  return out
+end
+
+local function ref_node(node, pos, name)
+  return {
+    name = name,
+    ref = true,
+    def = { file = pos.file, lnum = pos.lnum, col = pos.col },
+    direction = node.direction,
+    parent = node,
+    depth = node.depth + 1,
+    children = {},
+    expanded = false,
+  }
 end
 
 --- 在 node 底下補上 ref 節點。done(err, 新增幾個)
 function M.add_refs(node, budget, done)
+  node.children = node.children or {}
+  local added = 0
+  local function push(pos, name)
+    if budget.count >= budget.max then
+      node.truncated = true
+      return false
+    end
+    budget.count = budget.count + 1
+    added = added + 1
+    node.children[#node.children + 1] = ref_node(node, pos, name)
+    return true
+  end
+
+  -- decorator 不靠 server，先放（就算 references 失敗也看得到）
+  if not node.decorators_loaded then
+    node.decorators_loaded = true
+    for _, d in ipairs(M.decorators(node)) do
+      if not push(d, d.text) then break end
+    end
+  end
+
   lsp.references(node.client_id, node.item, function(err, refs)
     node.refs_loaded = err == nil
-    if err then return done(err, 0) end
+    if err then return done(err, added) end
 
     local skip = { [pos_key(node.def)] = true }
     for _, k in ipairs(node.call_sites or {}) do skip[k] = true end
 
-    node.children = node.children or {}
-    local added = 0
     for _, pos in ipairs(refs) do
       local key = pos_key(pos)
       if not skip[key] then
         skip[key] = true
         local text = squeeze(source_line(pos))
-        if not is_import(pos, text) then
-          if budget.count >= budget.max then
-            node.truncated = true
-            break
-          end
-          budget.count = budget.count + 1
-          added = added + 1
-          node.children[#node.children + 1] = {
-            name = text ~= "" and text or node.name,
-            ref = true,
-            def = pos,
-            direction = node.direction,
-            parent = node,
-            depth = node.depth + 1,
-            children = {},
-            expanded = false,
-          }
+        if not is_import(pos, text) and not is_annotation(node, pos) then
+          if not push(pos, text ~= "" and text or node.name) then break end
         end
       end
     end
@@ -179,7 +243,22 @@ function M.expand(node, depth, opts, done)
         end
       end
     end
+    -- 同一個呼叫點只留一個：pyright 對多載（print、property 的 getter/setter）會回好幾筆
+    local seen, uniq = {}, {}
     for _, e in ipairs(edges or {}) do
+      local r = e.ranges[1]
+      local k = r and string.format("%s@%s:%d:%d", e.item.name,
+        node.direction == "incoming" and lsp.item_pos(e.item).file or "", r.lnum, r.col)
+        or key_of(lsp.item_pos(e.item), e.item.name)
+      if not seen[k] then
+        seen[k] = true
+        uniq[#uniq + 1] = e
+      end
+    end
+    edges = uniq
+    -- 專案外的（標準庫、site-packages、系統標頭）列出來但不往下鑽，不然整棵樹都是 threading.py
+    local stop_external = not opts.external and not M.path_to(node)[1].external
+    for _, e in ipairs(edges) do
       if budget.count >= budget.max then
         node.truncated = true
         break
@@ -187,9 +266,9 @@ function M.expand(node, depth, opts, done)
       budget.count = budget.count + 1
       local c = child_of(node, e)
       node.children[#node.children + 1] = c
-      if depth > 1 and not c.recursive then
+      if depth > 1 and not c.recursive and not (c.external and stop_external) then
         pending = pending + 1
-        M.expand(c, depth - 1, { budget = budget, refs = opts.refs }, function()
+        M.expand(c, depth - 1, { budget = budget, refs = opts.refs, external = opts.external }, function()
           pending = pending - 1
           maybe_done()
         end)

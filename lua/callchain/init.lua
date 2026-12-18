@@ -12,7 +12,8 @@ local M = {}
 M.config = {
   depth = 3,               -- 一次展開幾層
   max_nodes = 200,         -- 節點總數上限，避免打爆 LSP
-  references = true,       -- 鏈斷掉時列出非呼叫的引用（函式指標、callback 註冊）
+  references = true,       -- 鏈斷掉時列出非呼叫的引用（函式指標、callback、Python decorator 註冊）
+  expand_external = false, -- 專案外（標準庫、site-packages、系統標頭）也自動往下展開
   jump_to_call_site = true,-- 跳到呼叫點（而不是被呼叫函式的定義行）
   export_file = ".callchain.md",
   window = { position = "right", width = 64 },
@@ -23,7 +24,8 @@ M.config = {
 M.tree = nil               -- 目前這棵樹的 root
 
 local function expand_opts()
-  return { budget = { count = 0, max = M.config.max_nodes }, refs = M.config.references }
+  return { budget = { count = 0, max = M.config.max_nodes }, refs = M.config.references,
+    external = M.config.expand_external }
 end
 
 --- 從游標建一棵樹並開側欄。direction = "incoming" | "outgoing"
@@ -35,12 +37,15 @@ function M.run(direction, depth)
       vim.notify("callchain: " .. err, vim.log.levels.WARN)
       return
     end
-    local root = tree.node(item, client_id, direction, nil, nil)
-    M.tree = root
-    local ui = require("callchain.ui")
-    ui.open(root)                       -- 先開視窗顯示「展開中」
-    tree.expand(root, depth, expand_opts(), function()
-      vim.schedule(function() ui.render(root) end)
+    lsp.for_direction(client_id, item, direction, function(start)
+      local root = tree.node(start, client_id, direction, nil, nil)
+      root.origin = item                -- 換方向時從游標那個符號重新開始（__init__ 不是 class）
+      M.tree = root
+      local ui = require("callchain.ui")
+      ui.open(root)                     -- 先開視窗顯示「展開中」
+      tree.expand(root, depth, expand_opts(), function()
+        vim.schedule(function() ui.render(root) end)
+      end)
     end)
   end)
 end
@@ -93,12 +98,16 @@ end
 function M.flip()
   if not M.tree then return end
   local dir = M.tree.direction == "incoming" and "outgoing" or "incoming"
-  local root = tree.node(M.tree.item, M.tree.client_id, dir, nil, nil)
-  M.tree = root
-  local ui = require("callchain.ui")
-  ui.render(root)
-  tree.expand(root, M.config.depth, expand_opts(), function()
-    vim.schedule(function() ui.render(root) end)
+  local origin, client_id = M.tree.origin or M.tree.item, M.tree.client_id
+  lsp.for_direction(client_id, origin, dir, function(start)
+    local root = tree.node(start, client_id, dir, nil, nil)
+    root.origin = origin
+    M.tree = root
+    local ui = require("callchain.ui")
+    ui.render(root)
+    tree.expand(root, M.config.depth, expand_opts(), function()
+      vim.schedule(function() ui.render(root) end)
+    end)
   end)
 end
 

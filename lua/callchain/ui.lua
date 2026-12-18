@@ -74,6 +74,11 @@ function M.render(root)
       vim.api.nvim_buf_set_extmark(M.buf, ns, i + HEADER_LINES - 1, 0,
         { end_col = #line, hl_group = "Comment", hl_mode = "combine", priority = 90 })
     end
+    if n.external then
+      -- 專案外：淡一點，看得出這裡不是你要讀的程式碼（要鑽進去就 <Tab>）
+      vim.api.nvim_buf_set_extmark(M.buf, ns, i + HEADER_LINES - 1, 0,
+        { end_col = #line, hl_group = "Comment", priority = 95 })
+    end
     if n.recursive then
       vim.api.nvim_buf_set_extmark(M.buf, ns, i + HEADER_LINES - 1, 0,
         { end_col = math.min(#line, 40), hl_group = "WarningMsg", priority = 100 })

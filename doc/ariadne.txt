@@ -39,7 +39,8 @@
 
 需求 ~
     - Neovim 0.12+
-    - callchain 需要支援 call hierarchy 的 LSP（C/C++ 用 clangd）
+    - callchain 需要支援 call hierarchy 的 LSP（C/C++ 用 clangd，Python 用 pyright
+      或 basedpyright）
     - binlens 需要 binutils：readelf objdump nm strings
     - 其他五個零依賴
 
@@ -245,6 +246,16 @@ keyhint 綁的鍵位 ~
 右邊是「呼叫發生的那一行」，不是函式定義行；↺ 代表遞迴，停在那裡不再展開。
 ◇ 代表「提到它但不是呼叫」，例如 `.read = my_read` 或 `set_cb(my_read)`，
 後面附上那一行原始碼。root 與沒有人呼叫的節點會自動查，其他節點按 r。
+淡色的節點在專案外（標準庫、site-packages、系統標頭），不會自動往下展開，要看按 <Tab>。
+
+Python ~
+    - 游標放在 def、decorator 或函式內部都可以，會追外層那個函式
+    - 往上追 `__init__` 會改追它的 class（`Store(path)` 算在 class 身上）
+    - `@app.route(...)`、`@register(...)` 這種註冊用的 decorator 列成 ◇；
+      `@property`、`@wraps` 等不算
+    - class 出現在型別標註裡（`def f(s: Store)`）不算引用
+    - 追不到：參數沒標型別時的方法呼叫（`store.load()` 但 store 沒標型別）、
+      `HANDLERS[name](arg)` 這類動態分派。標上型別就追得到
 
 設定 ~
 >lua
@@ -252,6 +263,7 @@ keyhint 綁的鍵位 ~
       depth = 3,                  -- 一次展開幾層
       max_nodes = 200,            -- 節點總數上限
       references = true,          -- 鏈斷掉時自動查非呼叫的引用
+      expand_external = false,    -- 專案外的程式碼也自動往下展開
       jump_to_call_site = true,   -- false = 跳到定義而不是呼叫點
       export_file = ".callchain.md",
       window = { position = "right", width = 64 },
@@ -600,8 +612,10 @@ entry 欄位 ~
     多半是那個外掛自己的 `keymaps = true` 也開著（見 |ariadne-keymaps|）。
 
 callchain 展不開 ~
-    - `:LspInfo` 看 clangd 掛上沒
+    - `:LspInfo` 看 clangd / pyright 掛上沒
     - C/C++ 要有 compile_commands.json，否則跨檔案 caller 找不到
+    - Python 的 pylsp、jedi-language-server、ruff 不支援 call hierarchy，要 pyright
+      或 basedpyright（兩個可以同時開，callchain 會挑支援的那個）
     - 真的追不到就用 |:BinXrefs| 或 gtags
 
 binlens 說工具不在 ~

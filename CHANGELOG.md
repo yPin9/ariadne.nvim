@@ -27,6 +27,16 @@
   函式指標 / callback 標成 `◇` 並附上那一行原始碼，不再混在 caller 裡（C/C++）
   或完全看不到（Python）。樹視窗新增 `r` 鍵，設定新增 `references`。
 
+- **callchain 的 Python 支援**（pyright / basedpyright，用真的 pyright 驗證過）：
+  - 游標停在 `def`、decorator 或函式內部也追得到（pyright 只認名字，以前會說「游標下沒有可以追的符號」）
+  - 往上追 `__init__` 改追它的 class，因為 `Store(path)` 算在 class 身上，以前永遠是空的
+  - `@app.route(...)`、`@register(...)` 這類註冊用的 decorator 列成 `◇`，鏈不再無聲無息斷掉
+  - class 出現在型別標註裡不再列成引用
+  - 只裝了 pylsp / jedi 時，錯誤訊息直接說要換成 pyright，不再問「clangd 起來了嗎？」
+- **callchain 不再鑽進專案外的程式碼**：往下追時標準庫、`site-packages`、系統標頭的節點照樣列出（淡色），
+  但不自動展開，要看按 `<Tab>`。以前往下追一個用了 `threading.Thread` 的函式，一半的節點是 `threading.py`。
+  設定新增 `expand_external`。同一個呼叫點的多載（`print`）只列一次。
+
 - **keyhint 認得 git 外掛**：裝了 vim-fugitive / gitsigns.nvim / diffview.nvim，
   `<leader>g` 底下就出現對應的鍵（blame、這一行是哪個 commit 改的、這個檔的提交歷史、
   逐 commit 看 diff），`]h` / `[h` 跳改動。沒裝的不顯示也不綁；

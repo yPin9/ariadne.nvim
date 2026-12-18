@@ -1,7 +1,7 @@
 # ariadne.nvim
 
 Seven Lua plugins for reading unfamiliar codebases and binaries in Neovim.
-Pure Lua, no external Lua dependencies, 618 assertions running headless on real Neovim.
+Pure Lua, no external Lua dependencies, 646 assertions running headless on real Neovim.
 
 | Plugin | What it does |
 |---|---|
@@ -78,7 +78,8 @@ install any of them and their keys show up under `<leader>f` / `<leader>g`.
 ## Requirements
 
 - **Neovim 0.12+** (`vim.uv`, `vim.system`, `vim.fs.joinpath`, winbar `%{% %}`, float `footer`)
-- **callchain**: an LSP server with call hierarchy support (clangd for C/C++, needs `compile_commands.json`)
+- **callchain**: an LSP server with call hierarchy support (clangd for C/C++, needs `compile_commands.json`;
+  pyright or basedpyright for Python — pylsp and jedi-language-server don't support it)
 - **binlens**: binutils (`readelf` `objdump` `nm` `strings`; Ubuntu: `apt install binutils`)
 - The other five have no external dependencies (codemap uses git when it is there)
 
@@ -138,8 +139,8 @@ platform-independent modules on macOS.
 Real Neovim, not mocks, with `XDG_DATA_HOME` pointed at a temp directory.
 
 ```
-binlens 84 · callchain 66 · cheatsheet 81 · codemap 121 · hexpeek 89 · keyhint 96 · readtrail 81
-ALL GREEN (618 assertions)
+binlens 84 · callchain 94 · cheatsheet 81 · codemap 121 · hexpeek 89 · keyhint 96 · readtrail 81
+ALL GREEN (646 assertions)
 ```
 
 ## Notes

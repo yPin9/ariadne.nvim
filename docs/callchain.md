@@ -31,8 +31,12 @@ callchain 一次展開 N 層，畫成側欄樹，可以：
 }
 ```
 
-需要一個支援 `textDocument/prepareCallHierarchy` 的 LSP。C/C++ 用 clangd（要有
-`compile_commands.json`，否則 clangd 看不到跨檔案的 caller）。
+需要一個支援 `textDocument/prepareCallHierarchy` 的 LSP：
+
+- C/C++：clangd（要有 `compile_commands.json`，否則 clangd 看不到跨檔案的 caller）
+- Python：pyright 或 basedpyright（`npm install -g pyright` / `pip install basedpyright`）。
+  pylsp、jedi-language-server、ruff 不支援 call hierarchy。它們可以跟 pyright 同時開，
+  callchain 會挑支援的那個。
 
 ## 命令
 
@@ -66,6 +70,7 @@ require("callchain").setup({
   depth = 3,                  -- 一次展開幾層
   max_nodes = 200,            -- 節點總數上限（超過會標 truncated）
   references = true,          -- 鏈斷掉時自動查非呼叫的引用；false = 只在按 r 時查
+  expand_external = false,    -- true = 標準庫、site-packages、系統標頭也自動往下展開
   jump_to_call_site = true,   -- false = 跳到函式定義而不是呼叫點
   export_file = ".callchain.md",
   window = { position = "right", width = 64 },
@@ -87,6 +92,11 @@ require("callchain").setup({
 
 右邊顯示的是**呼叫發生的那一行**，不是函式定義行；`↺` 是遞迴（停在這裡）。
 
+淡色的節點在專案外（標準庫、`site-packages`、系統標頭）：列出來讓你知道有呼叫，
+但不自動往下展開，不然往下追一個用了 `threading.Thread` 的函式，整棵樹會是
+`threading.py` 的內部。真的想看就在那個節點按 `<Tab>`。同一個呼叫點的多載
+（pyright 對 `print` 會回好幾筆）只列一次。
+
 ## 函式指標與 callback
 
 ```c
@@ -107,9 +117,35 @@ static struct file_operations fops = { .read = my_read };
 
 - C/C++：clangd 會把註冊也算成 caller，callchain 看原始碼把它們分出來。這種節點可以繼續往上追。
 - Python（pyright）：call hierarchy 完全不含這些地方，改用 references 補上。這種節點只能跳過去，不能再展開。
+  class 出現在型別標註裡（`def f(s: Store)`）不算。
 
 自動查 references 的只有 root 和「沒有人呼叫」的節點，因為每查一個就可能要 server
 多解析一個檔案。中間的節點想查就按 `r`。
+
+## Python
+
+用 pyright 實際跑過，以下是 callchain 幫你補上的地方：
+
+- **游標不用對準名字。** pyright 只認名字，游標停在 `def`、decorator 或函式內部會什麼都拿不到；
+  callchain 會改追游標所在的那個函式。
+- **追 `__init__` 會改追 class。** `Store(path)` 這個呼叫 pyright 算在 `Store` 身上，
+  直接追 `__init__` 永遠是空的。往下追（`d`）時還是從 `__init__` 開始。
+- **decorator 註冊。** Flask 的 `@app.route("/x")`、自己寫的 `@register("load")` 會把函式交給框架，
+  之後才被叫起來，整個專案沒有一行直接呼叫它。這種函式底下會列出 `◇ @app.route("/x")`，
+  讓你知道下一步該去看那個 decorator。`@property`、`@staticmethod`、`@functools.wraps` 這類不算。
+
+```
+▾ handle_load                                 app/main.py:16
+  ◇ @register("load")                         app/main.py:15
+```
+
+追不到的（pyright 本身就不知道）：
+
+- **參數沒標型別時的方法呼叫。** `def f(store): store.load()` 不會出現在 `Store.load` 的 caller 裡，
+  因為 pyright 不知道 `store` 是什麼。改成 `def f(store: Store)` 就追得到。
+- **動態分派。** `HANDLERS[name](arg)`、`getattr(obj, name)()`。看得到的是函式被放進去的地方
+  （`◇ @register("load")`、`◇ {"load": handle_load}`），從那裡接下去要自己找。
+- **透過基底類別的呼叫。** `b: Base; b.run()` 只算在 `Base.run`，不算在子類別的 `run`。
 
 ## API
 

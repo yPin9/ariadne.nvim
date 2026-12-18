@@ -303,5 +303,183 @@ T.eq(#manual.children[2].children, 0, "引用節點按 <Tab> 沒事")
 
 T.ok(calls_made > 0, "確實有打過 provider（" .. calls_made .. " 次）")
 
+---------------------------------------------------------------- Python（pyright 的行為）
+
+local PY = {
+  "import threading",                         -- 1
+  "",                                         -- 2
+  "class Store:",                             -- 3
+  "    def __init__(self, path):",            -- 4
+  "        self.path = path",                 -- 5
+  "",                                         -- 6
+  "    @property",                            -- 7
+  "    def size(self):",                      -- 8
+  "        return len(self.path)",            -- 9
+  "",                                         -- 10
+  "@app.route(",                              -- 11
+  "    \"/load\",",                           -- 12
+  ")",                                        -- 13
+  "@functools.wraps(x)",                      -- 14
+  "async def handle_load(arg: Store) -> Store:", -- 15
+  "    s = Store(arg)",                       -- 16
+  "    return s",                             -- 17
+  "",                                         -- 18
+  "x = 1",                                    -- 19
+}
+local pyfile = T.write_file(vim.fs.joinpath(proj, "app/core.py"), PY)
+vim.cmd.edit(pyfile)
+local pybuf = vim.api.nvim_get_current_buf()
+local function at(row, col) return lsp.enclosing(pybuf, row - 1, col or 0) end
+
+T.eq(at(15, 0), { row = 14, col = 10 }, "游標在 async def 上 → 函式名")
+T.eq(at(16, 8), { row = 14, col = 10 }, "游標在函式內部 → 外層的函式")
+T.eq(at(5, 8), { row = 3, col = 8 }, "方法內部 → 方法，不是 class")
+T.eq(at(11, 0), { row = 14, col = 10 }, "游標在 decorator 上 → 它裝飾的函式")
+T.eq(at(19, 0), nil, "模組層級沒有外層函式")
+
+T.match(lsp.no_client_reason(pybuf), "pyright 或 basedpyright", "Python 沒有 client 時說要裝什麼")
+
+-- C：nvim 內建 C 的 treesitter parser，用語法樹找外層函式
+vim.cmd.edit(T.write_file(vim.fs.joinpath(proj, "src/loop.c"), {
+  "#include <stdio.h>",                 -- 1
+  "static int handle_request(int c) {", -- 2
+  "  return c + 1;",                    -- 3
+  "}",                                  -- 4
+  "void server_loop(void) {",           -- 5
+  "  handle_request(1);",               -- 6
+  "}",                                  -- 7
+}))
+local cbuf = vim.api.nvim_get_current_buf()
+vim.bo[cbuf].filetype = "c"
+local c_ok = pcall(vim.treesitter.get_parser, cbuf, "c")
+if c_ok then
+  T.eq(lsp.enclosing(cbuf, 5, 4), { row = 4, col = 5 }, "C：游標在函式內部 → 外層的函式名")
+  T.eq(lsp.enclosing(cbuf, 1, 0), { row = 1, col = 11 }, "C：游標在回傳型別上 → 函式名")
+  T.eq(lsp.enclosing(cbuf, 0, 0), nil, "C：函式外面沒有外層函式")
+else
+  T.ok(true, "（這個 nvim 沒有 C parser，略過 C 的 treesitter 測試）")
+end
+T.match(lsp.no_client_reason(cbuf), "clangd", "C 沒有 client 時說要裝 clangd")
+vim.cmd.edit(pyfile)
+
+-- prepare：pyright 對 def 關鍵字回空，要改問函式名的位置
+local asked_at = {}
+local fake_client = { id = 7, offset_encoding = "utf-16" }
+local saved_pick = lsp.pick_client
+lsp.pick_client = function() return fake_client end
+lsp.provider = function(_, method, params, cb)
+  if method == lsp.methods.prepare then
+    asked_at[#asked_at + 1] = { params.position.line, params.position.character }
+    if params.position.line == 14 and params.position.character == 10 then
+      return cb(nil, { item("handle_load", "app/core.py", 15) })
+    end
+    if params.position.line == 2 and params.position.character == 6 then
+      return cb(nil, { item("Store", "app/core.py", 3) })
+    end
+    return cb(nil, {})
+  end
+  cb(nil, {})
+end
+vim.api.nvim_win_set_cursor(0, { 15, 0 })
+local got
+lsp.prepare(pybuf, 0, function(err, it) got = err or it.name end)
+T.eq(got, "handle_load", "游標在 def 上也追得到")
+T.eq(asked_at, { { 14, 0 }, { 14, 10 } }, "先問游標，問不到再問函式名")
+
+vim.api.nvim_win_set_cursor(0, { 19, 0 })
+lsp.prepare(pybuf, 0, function(err) got = err end)
+T.match(got, "沒有可以追的符號", "模組層級照樣報錯")
+lsp.pick_client = saved_pick
+
+-- __init__ 往上追要換成 class：Store(arg) 這個呼叫算在 class 身上
+local init = item("__init__", "app/core.py", 4)
+init.selectionRange.start.character = 8
+lsp.for_direction(7, init, "incoming", function(it) got = it.name end)
+T.eq(got, "Store", "往上追 __init__ 改追 class")
+lsp.for_direction(7, init, "outgoing", function(it) got = it.name end)
+T.eq(got, "__init__", "往下追 __init__ 不換")
+
+-- decorator：註冊型的列成 ◇，@property / @wraps 這種不算
+local deco = tree.decorators(tree.node(item("handle_load", "app/core.py", 15), 7, "incoming", nil, nil))
+T.eq(vim.tbl_map(function(d) return { d.lnum, d.text } end, deco), { { 11, "@app.route(" } },
+  "多行 decorator 認得，@functools.wraps 不算註冊")
+T.eq(#tree.decorators(tree.node(item("size", "app/core.py", 8), 7, "incoming", nil, nil)), 0, "@property 不算註冊")
+T.eq(#tree.decorators(tree.node(item("parse_header", "src/parse.c", 10), 7, "incoming", nil, nil)), 0,
+  "C 檔不看 decorator")
+
+local function pyloc(line, col) return loc("app/core.py", line, col) end
+local PYREFS = {
+  handle_load = {},
+  Store = { pyloc(15, 27), pyloc(15, 37), pyloc(16, 8) },
+}
+lsp.provider = function(_, method, params, cb)
+  if method == lsp.methods.references then
+    return cb(nil, PYREFS[params.position.line == 2 and "Store" or "handle_load"])
+  end
+  cb(nil, {})
+end
+local hl = tree.node(item("handle_load", "app/core.py", 15), 7, "incoming", nil, nil)
+tree.expand(hl, 2, opts())
+T.eq(vim.tbl_map(function(c) return c.name end, hl.children), { "@app.route(" },
+  "沒人呼叫的函式列出註冊它的 decorator")
+T.eq(tree.target(hl.children[1]).lnum, 11, "decorator 節點跳到 decorator 那一行")
+tree.add_refs(hl, { count = 0, max = 9 }, function() end)
+T.eq(#hl.children, 1, "再查一次引用不會重複列 decorator")
+
+local store = tree.node(item("Store", "app/core.py", 3), 7, "incoming", nil, nil)
+store.kind = "Class"
+tree.expand(store, 1, opts())
+T.eq(vim.tbl_map(function(c) return c.name end, store.children), { "s = Store(arg)" },
+  "class 在型別標註裡被提到不算引用")
+
+-- 往下追：pyright 對 print 這種多載回好幾筆，標準庫不自動往下鑽
+local stdlib = vim.fs.joinpath(proj, ".venv/lib/site-packages/requests/api.py")
+T.write_file(stdlib, { "def get(url):", "    return request(url)" })
+local function to(name, file, line, call_line, col)
+  local p = { line = call_line - 1, character = col or 4 }
+  local it = item(name, file, line)
+  if not file:match("^app/") then it.uri = vim.uri_from_fname(file) end
+  return { to = it, fromRanges = { { start = p, ["end"] = p } } }
+end
+local OUT = {
+  handle_load = {
+    to("Store", "app/core.py", 3, 16),
+    to("get", stdlib, 1, 17),
+    to("print", "app/builtins.pyi", 1, 17, 11),
+    to("print", "app/builtins.pyi", 5, 17, 11),
+  },
+  get = { to("request", stdlib, 2, 2) },
+}
+local out_asked = {}
+lsp.provider = function(_, method, params, cb)
+  if method == lsp.methods.outgoing then
+    out_asked[#out_asked + 1] = params.item.name
+    return cb(nil, OUT[params.item.name] or {})
+  end
+  cb(nil, {})
+end
+local down = tree.node(item("handle_load", "app/core.py", 15), 7, "outgoing", nil, nil)
+tree.expand(down, 3, { budget = { count = 0, max = 100 } })
+T.eq(vim.tbl_map(function(c) return c.name end, down.children), { "Store", "get", "print" },
+  "同一個呼叫點的多載只列一次")
+T.eq({ down.children[2].external, down.children[2].children }, { true, nil },
+  "site-packages 裡的列出來但不往下鑽")
+T.ok(not vim.tbl_contains(out_asked, "get"), "沒有對專案外的節點打 LSP")
+cc.expand_node(down.children[2])
+vim.wait(50, function() return down.children[2].children ~= nil end)
+T.eq(#(down.children[2].children or {}), 1, "<Tab> 還是可以手動鑽進去")
+
+out_asked = {}
+local deep = tree.node(item("handle_load", "app/core.py", 15), 7, "outgoing", nil, nil)
+tree.expand(deep, 3, { budget = { count = 0, max = 100 }, external = true })
+T.ok(vim.tbl_contains(out_asked, "get"), "expand_external = true 時照樣往下鑽")
+
+local lib_root = tree.node(item("get", stdlib, 1), 7, "outgoing", nil, nil)
+lib_root.item.uri = vim.uri_from_fname(stdlib)
+lib_root.external = true
+out_asked = {}
+tree.expand(lib_root, 3, { budget = { count = 0, max = 100 } })
+T.ok(vim.tbl_contains(out_asked, "request"), "從專案外的函式開始追時不受限制")
+
 vim.fn.delete(proj, "rf")
 T.finish()
