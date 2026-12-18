@@ -18,6 +18,7 @@ M.setup_done = {}
 ---     readtrail = { context_lines = 4 },
 ---     keyhint = { timeoutlen = 300 },
 ---     disable = { "binlens" },        -- 不想載的
+---     lsp = false,                    -- 不要自動啟用 clangd / pyright（預設會）
 ---   })
 --- 每個外掛的預設值見 docs/<外掛>.md 或 :help ariadne
 function M.setup(opts)
@@ -39,6 +40,8 @@ function M.setup(opts)
       end
     end
   end
+  -- callchain 要 LSP：clangd / pyright 裝了就啟用（你自己設定過的不碰）
+  if opts.lsp ~= false then require("ariadne.lsp").setup() end
   return M
 end
 

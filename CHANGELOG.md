@@ -33,6 +33,14 @@
   - `@app.route(...)`、`@register(...)` 這類註冊用的 decorator 列成 `◇`，鏈不再無聲無息斷掉
   - class 出現在型別標註裡不再列成引用
   - 只裝了 pylsp / jedi 時，錯誤訊息直接說要換成 pyright，不再問「clangd 起來了嗎？」
+- **一鍵安裝就能追 C 與 Python**：
+  - `install.sh` 會裝 Python 的 LSP（有 npm 就裝 pyright，沒有就用 pipx 裝自帶 Node 的 basedpyright），
+    結束前確認 callchain 找得到 server。裝過了再跑一次就是更新。
+  - ariadne 找得到 clangd / pyright / basedpyright 就自動啟用，不用再自己寫 `vim.lsp.config`。
+    以前 `install.sh` 產生的設定沒有啟用任何 LSP，裝完 callchain 什麼都追不到。
+    你自己啟用過的不碰；`setup({ lsp = false })` 關掉。
+  - CI 在全新的 `ubuntu:24.04` 容器與有 Node 的機器上各跑兩次 `install.sh`，再用裝好的
+    clangd / pyright 實際追一次 C 與 Python 的呼叫鏈。
 - **callchain 不再鑽進專案外的程式碼**：往下追時標準庫、`site-packages`、系統標頭的節點照樣列出（淡色），
   但不自動展開，要看按 `<Tab>`。以前往下追一個用了 `threading.Thread` 的函式，一半的節點是 `threading.py`。
   設定新增 `expand_external`。同一個呼叫點的多載（`print`）只列一次。
@@ -48,6 +56,9 @@
 
 ### 修正
 
+- `install.sh` 以 root 執行時（容器、雲端 VM）從來沒裝成任何 apt 套件：`$SUDO` 是空的，
+  `DEBIAN_FRONTEND=...` 被當成指令名稱，錯誤又被吞掉。現在裝失敗會警告。
+- `install.sh` 在沒有 curl 的最小系統（容器、新開的 VM）上第一步就失敗：下載 Neovim 要 curl，但 curl 排在後面才裝。
 - **hexpeek 第二次 patch 會蓋掉原檔的備份**：既有的 `.bak` 不再覆蓋。
 - **兩個 nvim 同時開時，readtrail 的記號會互相蓋掉**：存檔前先合併磁碟上的改動。
 - **readtrail 的記號檔壞掉時會被當成空的覆蓋掉**：改成另存並警告。

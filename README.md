@@ -1,7 +1,7 @@
 # ariadne.nvim
 
 Seven Lua plugins for reading unfamiliar codebases and binaries in Neovim.
-Pure Lua, no external Lua dependencies, 646 assertions running headless on real Neovim.
+Pure Lua, no external Lua dependencies, 659 assertions running headless on real Neovim.
 
 | Plugin | What it does |
 |---|---|
@@ -30,13 +30,23 @@ One repo, one spec, all seven plugins.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/yPin9/ariadne.nvim/main/install.sh | bash
+# or
+git clone https://github.com/yPin9/ariadne.nvim.git && ./ariadne.nvim/install.sh
 ```
 
 Installs Neovim 0.12+ from the official tarball if the system one is missing or too
-old, pulls binutils and clangd, writes a lazy.nvim config, and bootstraps headless.
+old, pulls binutils and clangd, installs a Python language server (pyright via npm, or
+basedpyright via pipx when there is no Node), writes a lazy.nvim config, bootstraps
+headless, and checks that callchain can find the servers. Run it again to update.
+CI runs it on a bare `ubuntu:24.04` container and then traces real C and Python call
+chains with the servers it installed.
 It never clobbers an existing Neovim config — with lazy.nvim already set up it only
 drops a spec into `lua/plugins/`; with anything else it writes a snippet to the side
 and leaves your files alone. `NVIM_TAG=nightly` to track nightly instead of stable.
+
+ariadne turns on clangd and pyright / basedpyright by itself when it finds them, so
+there is no LSP config to write. Servers you already enable yourself (including ccls)
+are left alone; `require("ariadne").setup({ lsp = false })` turns this off.
 
 **lazy.nvim**
 
@@ -133,14 +143,14 @@ it cleans up after itself.
 ./tests/run.sh hexpeek      # one module
 ```
 
-CI runs them on Linux with Neovim 0.12.0 and the current stable, plus the five
-platform-independent modules on macOS.
+CI runs them on Linux with Neovim 0.12.0 and the current stable, plus the
+platform-independent modules on macOS, plus `install.sh` end to end (see above).
 
 Real Neovim, not mocks, with `XDG_DATA_HOME` pointed at a temp directory.
 
 ```
-binlens 84 · callchain 94 · cheatsheet 81 · codemap 121 · hexpeek 89 · keyhint 96 · readtrail 81
-ALL GREEN (646 assertions)
+ariadne 13 · binlens 84 · callchain 94 · cheatsheet 81 · codemap 121 · hexpeek 89 · keyhint 96 · readtrail 81
+ALL GREEN (659 assertions)
 ```
 
 ## Notes

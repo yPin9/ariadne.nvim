@@ -42,6 +42,39 @@ jobs:
       - name: demo 跑得完
         run: ./demo.sh
 
+  # 一鍵安裝真的裝得起來，而且裝完 callchain 就追得到 C 與 Python（真的 clangd / pyright）。
+  # 每種情境都跑兩次 install.sh：第二次是「舊使用者重跑來更新」。
+  install-fresh:
+    name: install / 全新的 ubuntu（沒有 Node → pipx 裝 basedpyright）
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 第一次 install.sh
+        run: ARIADNE_DIR="$PWD" bash install.sh
+      - name: 第二次 install.sh（更新）
+        run: ARIADNE_DIR="$PWD" bash install.sh
+      - name: 裝完就追得到 C 與 Python
+        run: timeout 300 nvim --headless "+lua vim.schedule(function() dofile('tests/e2e/lsp_check.lua') end)"
+
+  install-node:
+    name: install / 有 Node 的機器（npm 裝 pyright）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 第一次 install.sh
+        run: ARIADNE_DIR="$PWD" bash install.sh
+      - name: 第二次 install.sh（更新）
+        run: ARIADNE_DIR="$PWD" bash install.sh
+      - name: 裝完就追得到 C 與 Python
+        run: timeout 300 nvim --headless "+lua vim.schedule(function() dofile('tests/e2e/lsp_check.lua') end)"
+
   # binlens 與 hexpeek 的測試要有 ELF 檔，所以 macOS 只跑另外五組
   macos:
     runs-on: macos-latest

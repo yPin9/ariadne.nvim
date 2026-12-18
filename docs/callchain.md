@@ -31,7 +31,9 @@ callchain 一次展開 N 層，畫成側欄樹，可以：
 }
 ```
 
-需要一個支援 `textDocument/prepareCallHierarchy` 的 LSP：
+需要一個支援 `textDocument/prepareCallHierarchy` 的 LSP。用 `install.sh` 裝的話這些都裝好了；
+透過 `require("ariadne").setup()` 載入時，ariadne 找得到 clangd / pyright 就會自動啟用，
+不用自己寫 `vim.lsp.config`（你自己啟用過的不碰，`lsp = false` 關掉）。
 
 - C/C++：clangd（要有 `compile_commands.json`，否則 clangd 看不到跨檔案的 caller）
 - Python：pyright 或 basedpyright（`npm install -g pyright` / `pip install basedpyright`）。

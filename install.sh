@@ -2,14 +2,24 @@
 # ariadne.nvim 一鍵安裝（Linux / WSL）
 #
 #   curl -fsSL https://raw.githubusercontent.com/yPin9/ariadne.nvim/main/install.sh | bash
+#   或 clone 下來之後：./install.sh
 #
-# 做四件事：
+# 做五件事：
 #   1. 確認 Neovim >= 0.12，太舊或沒裝就抓官方 tarball 裝到 /opt
-#   2. 裝 binutils（binlens 要）跟 clangd（callchain 要）
-#   3. 寫 lazy.nvim 設定，含「開機自動更新 ariadne.nvim」
-#   4. headless 跑一次 Lazy sync 把外掛拉下來
+#   2. 裝 binutils（binlens 要）跟 clangd（callchain 追 C/C++ 要）
+#   3. 裝 Python 的 LSP（callchain 追 Python 要）：有 npm 就裝 pyright，沒有就用 pipx 裝
+#      basedpyright（自帶 Node，不用另外裝）
+#   4. 寫 lazy.nvim 設定，含「開機自動更新 ariadne.nvim」
+#   5. headless 跑一次 Lazy sync 把外掛拉下來，並確認 LSP 找得到
 #
+# 裝過了再跑一次 = 更新（外掛拉到最新、缺的 LSP 補裝）。
+# clangd / pyright 不用另外設定：ariadne 找得到執行檔就會自動啟用（你自己設定過的不碰）。
 # 已經有 nvim 設定的話不會蓋掉你的檔案，見下面 configure() 的分支。
+#
+# 環境變數：
+#   NVIM_TAG=nightly     裝 nightly 而不是 stable
+#   ARIADNE_PYTHON=0     不要裝 Python 的 LSP
+#   ARIADNE_DIR=<路徑>   外掛用本機這份，不從 GitHub 拉（開發與 CI 用；不會自動更新）
 set -euo pipefail
 
 REPO="yPin9/ariadne.nvim"
@@ -60,30 +70,89 @@ install_nvim() {
 
 # ---------------------------------------------------------------- 2. 相依
 
+APT_UPDATED=""
+
+# 用系統的套件管理器裝；套件名不同的在這裡換（clangd 在 Fedora 叫 clang-tools-extra）
+pkg_install() {
+  local pkgs=("$@")
+  if command -v apt-get >/dev/null 2>&1; then
+    info "apt install ${pkgs[*]}"
+    [ -n "$APT_UPDATED" ] || { $SUDO apt-get update -qq; APT_UPDATED=1; }
+    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "${pkgs[@]}"
+  elif command -v dnf >/dev/null 2>&1; then
+    pkgs=("${pkgs[@]/#clangd/clang-tools-extra}")
+    info "dnf install ${pkgs[*]}"
+    $SUDO dnf install -y "${pkgs[@]}"
+  elif command -v pacman >/dev/null 2>&1; then
+    pkgs=("${pkgs[@]/#clangd/clang}"); pkgs=("${pkgs[@]/#pipx/python-pipx}")
+    info "pacman -S ${pkgs[*]}"
+    $SUDO pacman -S --noconfirm --needed "${pkgs[@]}"
+  else
+    warn "認不出套件管理器，請自行安裝：${pkgs[*]}"
+    return 1
+  fi
+}
+
 install_deps() {
   local missing=()
   command -v git >/dev/null     || missing+=(git)
   command -v curl >/dev/null    || missing+=(curl)
+  [ -e /etc/ssl/certs/ca-certificates.crt ] || [ ! -d /etc/ssl ] || missing+=(ca-certificates)
   command -v objdump >/dev/null || missing+=(binutils)
   command -v clangd >/dev/null  || missing+=(clangd)
   [ ${#missing[@]} -eq 0 ] && { info "相依套件都在"; return; }
+  pkg_install "${missing[@]}" || warn "有套件沒裝成：${missing[*]}（後面用到的步驟可能會失敗）"
+}
 
-  if command -v apt-get >/dev/null 2>&1; then
-    info "apt install ${missing[*]}"
-    $SUDO apt-get update -qq
-    $SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y "${missing[@]}"
-  elif command -v dnf >/dev/null 2>&1; then
-    info "dnf install ${missing[*]}"
-    $SUDO dnf install -y "${missing[@]}"
-  elif command -v pacman >/dev/null 2>&1; then
-    info "pacman -S ${missing[*]}"
-    $SUDO pacman -S --noconfirm "${missing[@]}"
-  else
-    warn "認不出套件管理器，請自行安裝：${missing[*]}"
+have_python_lsp() {
+  local exe
+  for exe in pyright-langserver basedpyright-langserver; do
+    command -v "$exe" >/dev/null 2>&1 && return 0
+    [ -x "$HOME/.local/bin/$exe" ] && return 0
+    [ -x "$HOME/.npm-global/bin/$exe" ] && return 0
+  done
+  return 1
+}
+
+# pylsp、jedi-language-server 不支援 call hierarchy，所以就算裝了也還是要 pyright 系的
+install_python_lsp() {
+  [ "${ARIADNE_PYTHON:-1}" = 0 ] && { info "ARIADNE_PYTHON=0，不裝 Python 的 LSP"; return; }
+  if have_python_lsp; then info "Python 的 LSP（pyright）已經在"; return; fi
+
+  if command -v npm >/dev/null 2>&1; then
+    info "npm install -g pyright"
+    local prefix
+    prefix=$(npm prefix -g 2>/dev/null || echo /usr/local)
+    if [ -w "$prefix/lib" ] || [ -w "$prefix" ]; then
+      npm install -g pyright && return
+    else
+      $SUDO npm install -g pyright && return
+    fi
+    warn "npm 裝 pyright 失敗，改用 pipx 裝 basedpyright"
   fi
+
+  # 沒有 Node.js：basedpyright 的 pip 套件自帶 Node，pipx 裝在 ~/.local/bin
+  command -v pipx >/dev/null 2>&1 || pkg_install pipx || true
+  if command -v pipx >/dev/null 2>&1; then
+    info "pipx install basedpyright"
+    if pipx install basedpyright; then
+      pipx ensurepath >/dev/null 2>&1 || true
+      return
+    fi
+  fi
+  warn "Python 的 LSP 沒裝成，callchain 追不了 Python。自己裝一個：npm install -g pyright 或 pipx install basedpyright"
 }
 
 # ---------------------------------------------------------------- 3. 設定
+
+# ARIADNE_DIR 有給：外掛改用本機那份（lazy.nvim 的 dir = ...）
+use_local_dir() {
+  [ -n "${ARIADNE_DIR:-}" ] || return 0
+  local f="$1" dir
+  dir=$(cd "$ARIADNE_DIR" && pwd)
+  sed -i "s|\"yPin9/ariadne.nvim\",|dir = \"$dir\", name = \"ariadne.nvim\",|" "$f"
+  info "外掛用本機的 $dir"
+}
 
 write_standalone_config() {
   mkdir -p "$CONFIG_DIR"
@@ -128,6 +197,7 @@ vim.api.nvim_create_autocmd("VimEnter", {
   end,
 })
 LUA
+  use_local_dir "$CONFIG_DIR/init.lua"
   info "已寫入 $CONFIG_DIR/init.lua"
 }
 
@@ -155,6 +225,7 @@ return {
   end,
 }
 LUA
+  use_local_dir "$dest"
   info "已寫入 $dest（沒有動你原本的 init.lua）"
   echo
   echo "  想加上「每小時檢查更新並通知」，在你的 lazy.setup 第二個參數補一行："
@@ -170,7 +241,7 @@ configure() {
   fi
 
   if grep -rqs "ariadne" "$CONFIG_DIR"; then
-    info "設定裡已經有 ariadne 了，跳過不動"
+    info "設定裡已經有 ariadne 了，不動設定，只更新外掛"
     return
   fi
 
@@ -210,11 +281,24 @@ bootstrap() {
 }
 
 verify() {
-  local out
+  local out lsp
   out=$(nvim --headless -c 'lua pcall(function() print(package.loaded["ariadne"] and "LOADED" or "NOT-LOADED") end)' -c q 2>&1 | tr -d '\r')
   case "$out" in
     *LOADED*) info "ariadne 載入成功" ;;
-    *) warn "自動驗證沒過，開 nvim 打 :Lazy 看一下狀態" ;;
+    *) warn "自動驗證沒過，開 nvim 打 :Lazy 看一下狀態"; return ;;
+  esac
+
+  # 開機跑完（VimEnter）之後 ariadne 啟用了哪些 LSP
+  lsp=$(nvim --headless \
+    -c 'lua vim.schedule(function() local ok, l = pcall(require, "ariadne.lsp"); io.stdout:write("LSP=" .. (ok and table.concat(l.enabled, ",") or "") .. "\n"); vim.cmd("qa!") end)' \
+    2>&1 | tr -d '\r' | sed -n 's/.*LSP=//p' | tail -1) || true
+  case ",$lsp," in *,clangd,*) info "callchain 追 C/C++：clangd 已啟用" ;; *)
+    if command -v clangd >/dev/null 2>&1; then info "callchain 追 C/C++：用你自己設定的 clangd"
+    else warn "找不到 clangd，callchain 追不了 C/C++"; fi ;;
+  esac
+  case ",$lsp," in *pyright,*) info "callchain 追 Python：${lsp##*,} 已啟用" ;; *)
+    if have_python_lsp; then info "callchain 追 Python：用你自己設定的 pyright"
+    else warn "找不到 pyright，callchain 追不了 Python"; fi ;;
   esac
 }
 
@@ -223,13 +307,16 @@ verify() {
 echo
 info "ariadne.nvim 安裝開始"
 
+# 先裝相依：下載 Neovim 要 curl，最小安裝的系統（容器、新開的 VM）不一定有
+install_deps
+
 if nvim_ok; then
   info "Neovim $(nvim --version | head -1 | sed 's/^NVIM //') 版本夠新"
 else
   install_nvim
 fi
 
-install_deps
+install_python_lsp
 configure
 bootstrap
 verify
@@ -239,6 +326,8 @@ cat <<'DONE'
   裝好了。開 nvim 之後試試：
 
     :Lazy                看外掛狀態
+    :Codemap             在專案根目錄開，先看全貌
+    :CallchainIn         游標放在 C 或 Python 的函式裡，看誰呼叫它
     :BinLens /bin/ls     抓一個真的 ELF 來玩
     <leader>?            (空白 + ?) 搜指令
     :help ariadne        文件
@@ -246,5 +335,9 @@ cat <<'DONE'
   之後 push 到 GitHub，VM 這邊下次開 nvim 會在背景自動 pull，
   但新程式碼要「再重開一次 nvim」才生效。
   想立刻套用就在 nvim 裡： :Lazy update ariadne.nvim 然後重開。
+  或者再跑一次 ./install.sh，效果一樣，順便補裝缺的 LSP。
+
+  pyright 若是用 pipx 裝的（在 ~/.local/bin），開新的終端機 PATH 才會有它；
+  nvim 不受影響，ariadne 會自己去那裡找。
 
 DONE
