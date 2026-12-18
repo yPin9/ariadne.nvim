@@ -1,7 +1,7 @@
 # ariadne.nvim
 
 Seven Lua plugins for reading unfamiliar codebases and binaries in Neovim.
-Pure Lua, no external Lua dependencies, 659 assertions running headless on real Neovim.
+Pure Lua, no external Lua dependencies, 742 assertions running headless on real Neovim.
 
 | Plugin | What it does |
 |---|---|
@@ -47,6 +47,22 @@ and leaves your files alone. `NVIM_TAG=nightly` to track nightly instead of stab
 ariadne turns on clangd and pyright / basedpyright by itself when it finds them, so
 there is no LSP config to write. Servers you already enable yourself (including ccls)
 are left alone; `require("ariadne").setup({ lsp = false })` turns this off.
+
+Once a server attaches, the usual navigation keys work in that buffer — nothing to
+add to your `init.lua`:
+
+| Key | Does |
+|-----|------|
+| `gd` / `gD` | go to definition / declaration (`Ctrl-o` brings you back) |
+| `grr` / `gri` | references / implementation (Neovim's own defaults, kept as they are) |
+| `gy` | go to type definition |
+| `K` | hover: signature and docs |
+| `<leader>vd` / `<leader>sd` | open the definition in a split to the right / below |
+
+Keys are only bound when the server supports that feature, and keys you or another
+plugin already mapped are left alone. Works with any LSP server, not just clangd and
+pyright. Change or turn off single keys with `navigation = { keymaps = { … } }`, or all
+of them with `navigation = false` (`:help ariadne-navigation`).
 
 **lazy.nvim**
 
@@ -100,7 +116,7 @@ install any of them and their keys show up under `<leader>f` / `<leader>g`.
 ```
 :Codemap                  first look: entry points, build files, most-changed code
   → a on an entry point   start a readtrail from it
-gd / gr to move around
+gd / grr to move around, Ctrl-o to come back, <leader>vd to read a definition side by side
   → :CallchainIn 3        who eventually calls this function (3 levels deep)
   → <CR> to follow the chain, :ReadtrailAdd +key to record what you learned
   → :ReadtrailExport      a markdown note with the code snippets included
@@ -149,8 +165,8 @@ platform-independent modules on macOS, plus `install.sh` end to end (see above).
 Real Neovim, not mocks, with `XDG_DATA_HOME` pointed at a temp directory.
 
 ```
-ariadne 13 · binlens 84 · callchain 94 · cheatsheet 81 · codemap 121 · hexpeek 89 · keyhint 96 · readtrail 81
-ALL GREEN (659 assertions)
+ariadne 13 · binlens 84 · callchain 94 · cheatsheet 81 · codemap 121 · hexpeek 89 · keyhint 96 · navigation 83 · readtrail 81
+ALL GREEN (742 assertions)
 ```
 
 ## Notes

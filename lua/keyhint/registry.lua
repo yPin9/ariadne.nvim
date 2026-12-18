@@ -95,6 +95,24 @@ function M.add(list)
   return M.entries
 end
 
+--- 拿掉 pred(entry) 為真的項目（例如重新設定 ariadne.navigation 時換掉舊的導航鍵）
+function M.remove(pred)
+  local keep = {}
+  for _, e in ipairs(M.entries) do
+    if not pred(e) then keep[#keep + 1] = e end
+  end
+  M.entries = keep
+  return M.entries
+end
+
+--- 不管 cond，有沒有登錄過這個 lhs
+function M.find(lhs)
+  for _, e in ipairs(M.entries) do
+    if e.lhs == lhs then return e end
+  end
+  return nil
+end
+
 --- cond 沒過（例如那個外掛沒裝）的項目不顯示也不綁鍵
 function M.enabled(e)
   if e.cond == nil then return true end

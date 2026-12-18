@@ -3,7 +3,8 @@
 --   nvim --headless "+lua vim.schedule(function() dofile('tests/e2e/lsp_check.lua') end)"
 --
 -- 用的是 install.sh 寫好的使用者設定（不是 --clean），驗證的是「裝完就能用」：
--- ariadne 自動啟用了 LSP、server 起得來、callchain 追得到跨檔案的 caller。
+-- ariadne 自動啟用了 LSP、server 起得來、callchain 追得到跨檔案的 caller、
+-- gd / Ctrl-o / <leader>vd 不用任何設定就能跨檔案跳。
 -- 要看的語言用 E2E_LANGS 指定（預設 c,python）。
 local tree = require("callchain.tree")
 local lsp = require("callchain.lsp")
@@ -127,6 +128,90 @@ if langs.python then
   names = trace(dir, { "app/core.py" }, 2, 8, "incoming") or {}
   check(names[1] == "Store", "往上追 __init__ 改追 class（拿到 " .. tostring(names[1]) .. "）")
   check(vim.tbl_contains(names, "handle_load"), "Store(arg) 的 caller 有出現（" .. table.concat(names, ", ") .. "）")
+end
+
+---------------------------------------------------------------- 導航鍵（ariadne.navigation）
+-- 使用者什麼都沒設定：LSP 掛上後 gd 就該跳到別的檔的定義，Ctrl-o 回來，<leader>vd 開在右邊
+
+local api = vim.api
+
+local function same(a, b) return vim.fs.normalize(a):lower() == vim.fs.normalize(b):lower() end
+
+local function keymap(lhs)
+  local m = vim.fn.maparg(lhs, "n", false, true)
+  return (type(m) == "table" and m.lhs) and m or nil
+end
+
+--- 開 files（最後一個留在畫面上），等 client 掛上；回傳 buffer
+local function attach(dir, files)
+  vim.cmd("silent! only")
+  for _, f in ipairs(files) do vim.cmd.edit(vim.fn.fnameescape(dir .. "/" .. f)) end
+  local buf = api.nvim_get_current_buf()
+  vim.wait(60000, function()
+    local c = lsp.pick_client(buf)
+    return c ~= nil and c.initialized and keymap("gd") ~= nil and keymap("gd").buffer == 1
+  end, 100)
+  return buf
+end
+
+--- 在 buf 的 row/col 按 lhs（真的走 mapping），等到目前視窗換成 target；server 還在索引就重試
+local function press_until(buf, lhs, row, col, target)
+  local deadline = vim.uv.now() + 60000
+  repeat
+    api.nvim_set_current_buf(buf)
+    api.nvim_win_set_cursor(0, { row, col })
+    local m = keymap(lhs)
+    if not m then return false end
+    m.callback()
+    if vim.wait(5000, function() return same(api.nvim_buf_get_name(0), target) end, 50) then return true end
+    vim.cmd("silent! only")
+  until vim.uv.now() > deadline
+  return false
+end
+
+local function nav_check(label, dir, files, from, row, col, target, want_row)
+  io.stdout:write("== 導航 " .. label .. " ==\n")
+  local buf = attach(dir, files)
+  local here = dir .. "/" .. from
+  local gd = keymap("gd")
+  check(gd ~= nil and gd.buffer == 1, "什麼都沒設定，gd 已經綁好（" .. tostring(gd and gd.desc) .. "）")
+  check(keymap("K") ~= nil, "K 有綁（hover）")
+  check(keymap("<leader>vd") ~= nil, "<leader>vd 有綁")
+
+  local ok = press_until(buf, "gd", row, col, dir .. "/" .. target)
+  check(ok, "gd 從 " .. from .. " 跳到 " .. target .. "（現在在 " .. api.nvim_buf_get_name(0) .. "）")
+  check(api.nvim_win_get_cursor(0)[1] == want_row, "落在定義那一行（第 " .. api.nvim_win_get_cursor(0)[1] .. " 行）")
+  vim.cmd("normal! \15")
+  check(same(api.nvim_buf_get_name(0), here) and api.nvim_win_get_cursor(0)[1] == row, "Ctrl-o 回到 " .. from .. " 第 " .. row .. " 行")
+
+  vim.cmd("silent! only")
+  local origin = api.nvim_get_current_win()
+  ok = press_until(buf, "<leader>vd", row, col, dir .. "/" .. target)
+  local wins = #api.nvim_tabpage_list_wins(0)
+  check(ok and wins == 2, "<leader>vd 開了分割看 " .. target .. "（" .. wins .. " 個視窗）")
+  check(api.nvim_win_is_valid(origin) and same(api.nvim_buf_get_name(api.nvim_win_get_buf(origin)), here),
+    "原本的視窗還在 " .. from)
+  vim.cmd("silent! only")
+end
+
+if langs.python then
+  local dir = project({
+    ["main.py"] = { "from utils import process", "", "def main():", "    process()" },
+    ["utils.py"] = { "def process():", '    print("Hello")' },
+  })
+  nav_check("Python", dir,
+    { "main.py" }, "main.py", 4, 6, "utils.py", 1)
+end
+
+if langs.c then
+  local dir = project({
+    ["compile_flags.txt"] = { "-xc" },
+    ["parse.h"] = { "int parse(const char *s);" },
+    ["parse.c"] = { '#include "parse.h"', "", "int parse(const char *s) {", "  return s[0];", "}" },
+    ["main.c"] = { '#include "parse.h"', "", "int main(void) {", '  return parse("x");', "}" },
+  })
+  -- parse.c 先開過，clangd 的索引才知道定義在哪（真實專案有 compile_commands.json 會自己索引）
+  nav_check("C (clangd)", dir, { "parse.c", "main.c" }, "main.c", 4, 10, "parse.c", 3)
 end
 
 io.stdout:write(failed == 0 and "E2E OK\n" or ("E2E FAILED (" .. failed .. ")\n"))

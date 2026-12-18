@@ -30,7 +30,8 @@
 - `` `` ``                 跳回上一個位置（跳之前那裡）
 - `` `. ``                 跳到最後一次編輯處
 - `Ctrl-^`                 在目前與上一個 buffer 之間切換
-- `gd` / `gD`              區域宣告 / 全域宣告（無 LSP 時的內建版本）
+- `gd` / `gD`              區域宣告 / 全域宣告（無 LSP 時的內建版本；有 LSP 時見下面）
+- `Ctrl-w h/j/k/l`         切到左 / 下 / 上 / 右邊的視窗
 - `*` / `#`                跳到游標下這個字的下/上一次出現
 - `:jumps`                 看整條 jumplist
 - `''`                     回到跳轉前那一行行首
@@ -78,10 +79,12 @@
 
 ## LSP（clangd 等）
 
-- `gd` / `gD`              定義 / 宣告
-- `gr`                     所有 reference
-- `gi`                     實作
+- `gd` / `gD`              定義 / 宣告（ariadne 在 LSP 掛上時綁好；Ctrl-o 回來）
+- `grr`                    所有 reference（nvim 內建）
+- `gri`                    實作（nvim 內建）
+- `gy` / `grt`             型別定義（ariadne / nvim 內建）
 - `K`                      hover 文件與型別
+- `<leader>vd` / `sd`      右邊 / 下面開分割看定義，原本的視窗不動
 - `<leader>ds`             document symbol（這個檔有什麼）
 - `<leader>ws`             workspace symbol（全專案找符號）
 - `<leader>ci` / `co`      incoming / outgoing calls（誰呼叫我 / 我呼叫誰）

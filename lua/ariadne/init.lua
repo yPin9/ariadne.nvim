@@ -19,6 +19,8 @@ M.setup_done = {}
 ---     keyhint = { timeoutlen = 300 },
 ---     disable = { "binlens" },        -- 不想載的
 ---     lsp = false,                    -- 不要自動啟用 clangd / pyright（預設會）
+---     navigation = false,             -- 不要在 LSP 掛上時綁 gd / grr / K / <leader>vd …（預設會）
+---     -- 或細調：navigation = { override_existing = false, keymaps = { declaration = false, hover = "gh" } }
 ---   })
 --- 每個外掛的預設值見 docs/<外掛>.md 或 :help ariadne
 function M.setup(opts)
@@ -27,6 +29,11 @@ function M.setup(opts)
   for _, name in ipairs(opts.disable or {}) do disabled[name] = true end
 
   M.setup_done = {}
+  -- LSP 導航鍵要在 keyhint 之前設定好，keyhint 的提示才從同一份定義長出來
+  local nok, nerr = pcall(require("ariadne.navigation").setup, opts.navigation)
+  if not nok then
+    vim.notify("ariadne: navigation 設定失敗 " .. tostring(nerr), vim.log.levels.ERROR)
+  end
   for _, name in ipairs(M.modules) do
     if not disabled[name] and opts[name] ~= false then
       local ok, mod = pcall(require, name)

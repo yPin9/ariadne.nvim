@@ -203,6 +203,8 @@ end
 function M.open()
   M.close()
   M.sel = 1
+  -- 每次打開都在原本的 buffer 重新算：LSP 導航那些要看這個 buffer 的 server 支援什麼
+  M.items(true)
 
   local width = math.min(96, vim.o.columns - 6)
   local height = math.min(18, vim.o.lines - 8)
@@ -231,6 +233,7 @@ function M.open()
   vim.fn.prompt_setcallback(M.pbuf, function()
     local it = M.selected()
     M.close()
+    vim.cmd("stopinsert")   -- 回到原本的視窗再執行（gd 之類的跳轉不要停在插入模式）
     M.execute(it)
   end)
 

@@ -56,10 +56,25 @@ function M.context(buf)
   local ft = vim.bo[buf].filetype
   local sections = {}
 
-  local local_items = M.buffer_maps(buf)
+  -- LSP 導航（ariadne.navigation）：只列這個 buffer 現在真的按得到的
+  local nav_items, nav_desc = {}, {}
+  local nav = package.loaded["ariadne.navigation"]
+  if nav and nav.configured then
+    for _, a in ipairs(nav.actions) do
+      if nav.available(buf, a.name) then
+        nav_items[#nav_items + 1] = { keys = nav.lhs(a.name), desc = a.desc }
+        nav_desc[a.desc] = true
+      end
+    end
+  end
+
+  local local_items = vim.tbl_filter(function(it) return not nav_desc[it.desc] end, M.buffer_maps(buf))
   vim.list_extend(local_items, M.builtin_hints[ft] or {})
   if #local_items > 0 then
     sections[#sections + 1] = { title = "這個視窗專屬", items = local_items }
+  end
+  if #nav_items > 0 then
+    sections[#sections + 1] = { title = "LSP 導航（Ctrl-o 跳回來）", items = nav_items }
   end
 
   -- 全域前綴：每個前綴列一行，說明底下有幾個動作

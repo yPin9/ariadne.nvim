@@ -92,6 +92,20 @@ return {
           },
         },
 
+        ---------------------------------------------------------------- LSP 跳轉鍵
+
+        -- LSP 掛上時自動綁（:help ariadne-navigation）：gd gD grr gri gy K <leader>vd <leader>sd
+        -- 不寫這段也有；想改鍵或關掉某一個才寫。你自己綁過的鍵不會被蓋掉
+        navigation = {
+          override_existing = false,   -- true = 你或別的外掛綁過的也蓋掉
+          keymaps = {
+            -- definition = "gd",
+            -- vsplit_definition = "<leader>vd",
+            -- declaration = false,    -- 設 false 就不綁
+          },
+        },
+        -- navigation = false,         -- 整個不要
+
         -- 不想載的：
         -- disable = { "binlens" },
       })
@@ -99,6 +113,7 @@ return {
       ---------------------------------------------------------------- LSP（C/C++ 與 Python）
       --
       -- 跳定義、callchain、aerial 都靠它。用 nvim 內建的設定方式，不需要 nvim-lspconfig。
+      -- gd / K / <leader>vd 這些跳轉鍵 ariadne 會在 LSP 掛上時綁好（上面的 navigation）。
       -- 其實不寫這段也行：ariadne 找得到 clangd / pyright 就會自己啟用（:help ariadne-lsp）。
       -- 寫了的話以這裡為準，ariadne 不會再碰。
       --   C/C++   clangd（apt install clangd / brew install llvm）
@@ -122,13 +137,6 @@ return {
       -- 沒裝的就不啟用，免得每開一個檔都報錯
       if vim.fn.executable("clangd") == 1 then vim.lsp.enable("clangd") end
       if vim.fn.executable("pyright-langserver") == 1 then vim.lsp.enable("pyright") end
-
-      -- reference 用內建的 grr，跳回來用 Ctrl-o
-      vim.api.nvim_create_autocmd("LspAttach", {
-        callback = function(ev)
-          vim.keymap.set("n", "gd", vim.lsp.buf.definition, { buffer = ev.buf, desc = "跳到定義" })
-        end,
-      })
     end,
   },
 
@@ -242,6 +250,12 @@ return {
 --   <leader>e / a           檔案樹 / 函式大綱（上面 spec 裡加的）
 --   <leader>k / K           速查表選單 / 常駐側欄（跟著情境換）
 --   ]r / [r                 上下一個軌跡點（]t/[t 是 nvim 內建的 :tnext/:tprev）
+--
+-- LSP 掛上後 ariadne 綁的跳轉鍵（只在那個 buffer、server 支援才有）：
+--   gd / gD / gy            定義 / 宣告 / 型別定義，Ctrl-o 回來
+--   grr / gri               引用 / 實作（nvim 內建，原樣保留）
+--   K                       hover：函式說明與型別
+--   <leader>vd / sd         右邊 / 下面開分割看定義
 --
 -- 這些你的 config 可能已經有了，重複設定沒關係（keyhint 不會蓋掉既有的鍵）：
 --   vim.keymap.set("n", "]q", "<cmd>cnext<cr>zz")
