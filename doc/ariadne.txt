@@ -83,6 +83,52 @@ ariadne.setup({opts})
     - PATH 找不到時也會看 ~/.local/bin、~/.npm-global/bin（pipx 與 npm 常放那裡）
     - `lsp = false` 整個關掉
 
+                                                       *ariadne-navigation*
+    LSP 掛上（|LspAttach|）時，ariadne 在那個 buffer 綁讀碼用的跳轉鍵，
+    不用自己在 init.lua 寫任何東西：
+
+        gd            跳到定義（Ctrl-o 回來）
+        gD            跳到宣告
+        grr           所有引用（進 quickfix）          nvim 內建，不重綁
+        gri           跳到實作                         nvim 內建，不重綁
+        gy            跳到型別定義（內建的 grt 也還在）
+        K             hover：函式說明與型別
+        <leader>vd    右邊開垂直分割看定義
+        <leader>sd    下面開水平分割看定義
+
+    跳回來用 nvim 原本的 Ctrl-o / Ctrl-i，切視窗用 Ctrl-w h/j/k/l。
+    規則：
+    - 只綁 server 支援的功能（|Client:supports_method()|）；同一個 buffer 掛
+      好幾個 client 時，任何一個支援就綁，|LspDetach| 後剩下的都不支援才拿掉
+    - 你或別的外掛已經綁了的鍵不動（全域或 buffer-local 都算）；
+      `override_existing = true` 才在有 LSP 的 buffer 蓋掉
+    - nvim 0.11+ 內建的 grr / gri / grt / grn / gra / K 已經是同一件事：
+      認得出來就不重綁，gr 前綴整個不碰
+    - 只拿掉自己綁的；你後來在同一個鍵綁了別的，就留著你的
+    - help、terminal、quickfix 與 hexpeek / binlens / callchain 這些視窗不綁
+    - 任何支援標準 LSP 的 server 都適用，不限 clangd / pyright
+    - <leader>vd / <leader>sd 等 server 回來才開視窗：找不到定義不會留下空的
+      分割；有好幾個定義時先去重再用 |vim.ui.select()| 讓你挑。新視窗的
+      jumplist 從原視窗複製，Ctrl-o 回到你按鍵的地方
+
+    設定（都可省略）: >lua
+        require("ariadne").setup({
+          navigation = {
+            enabled = true,
+            override_existing = false,
+            keymaps = {
+              definition = "gd", declaration = "gD",
+              references = "grr", implementation = "gri",
+              type_definition = "gy", hover = "K",
+              vsplit_definition = "<leader>vd", split_definition = "<leader>sd",
+            },
+          },
+        })
+<
+    任一個鍵設 false 就不綁；`navigation = false` 整個關掉。keyhint 的提示
+    （按 g / <leader> 停一下、g?、<leader>?）從同一份定義產生，而且只顯示
+    目前這個 buffer 真的按得到的。
+
                                                            *ariadne.status()*
 ariadne.status()
     回傳每個外掛的 loaded / setup 狀態，除錯用。
@@ -591,7 +637,8 @@ entry 欄位 ~
     :Codemap                  先看全貌：入口點、建置檔、最常改的程式碼
       → a 把入口記進 readtrail，<CR> 跳過去
     telescope 找到入口
-      → gd / gr 跳定義與 reference
+      → gd 跳定義、grr 看引用、Ctrl-o 回來（|ariadne-navigation|）
+      → <leader>vd 右邊開分割看定義，原本的視窗不動
       → :CallchainIn 3        誰最後觸發了這個函式
       → <CR> 跟著鏈跳，看懂一層就 :ReadtrailAdd +key 記一筆
       → :ReadtrailExport      產出帶程式碼片段的讀碼筆記
@@ -619,6 +666,12 @@ entry 欄位 ~
 提示寫的和實際行為不一樣 ~
     不會發生：被既有鍵位擋掉時提示會標「← 這個鍵已經是…」。真的看到不一致，
     多半是那個外掛自己的 `keymaps = true` 也開著（見 |ariadne-keymaps|）。
+
+gd 跳到檔內第一次出現的地方，不是定義 ~
+    那是沒有 LSP 時的內建 gd。
+    - `:LspInfo` 看 server 掛上沒（Python 要 pyright / basedpyright，C 要 clangd）
+    - `:verbose map gd` 看 gd 是不是被你的設定或別的外掛綁走了（ariadne 不搶）
+    - `navigation = false` 會整個關掉
 
 callchain 展不開 ~
     - `:LspInfo` 看 clangd / pyright 掛上沒

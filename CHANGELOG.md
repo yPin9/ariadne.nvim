@@ -33,6 +33,19 @@
   - `@app.route(...)`、`@register(...)` 這類註冊用的 decorator 列成 `◇`，鏈不再無聲無息斷掉
   - class 出現在型別標註裡不再列成引用
   - 只裝了 pylsp / jedi 時，錯誤訊息直接說要換成 pyright，不再問「clangd 起來了嗎？」
+- **裝好就能跨檔案跳**（`ariadne.navigation`）：LSP 掛上時在那個 buffer 綁
+  `gd` 定義、`gD` 宣告、`gy` 型別定義、`K` hover、`<leader>vd` / `<leader>sd` 右邊 / 下面開分割看定義；
+  `grr` / `gri` 用 nvim 內建的、不重綁。以前這些只寫在 `example-config.lua`，用 `install.sh` 裝的人
+  按 `gd` 只會跳到檔內第一次出現的地方。
+  - 只綁 server 支援的功能；同一個 buffer 有好幾個 client 時任何一個支援就綁，`LspDetach` 後才拿掉
+  - 你或別的外掛綁過的鍵不動（`override_existing = true` 才蓋），只拿掉自己綁的
+  - help、terminal、hexpeek、binlens 這些視窗不綁；不限 clangd / pyright，任何 LSP 都能用
+  - 分割看定義等 server 回來才開視窗：找不到不留空視窗，好幾個定義時讓你選
+  - 設定 `navigation = { keymaps = { definition = "gd", … } }`，單一個設 false 或 `navigation = false` 關掉
+  - keyhint 的提示（`g` / `<leader>` 停一下、`g?`、`<leader>?`）從同一份定義產生，只顯示這個 buffer 真的按得到的；
+    `gr` 前綴在有 LSP 時是群組（grr / gri / grn / gra 只在 server 支援時出現）
+  - e2e 用真的 pyright / clangd 驗證：零設定下 `gd` 從 `main.py` 跳到 `utils.py`、`main.c` 跳到 `parse.c`，
+    `Ctrl-o` 回來，`<leader>vd` 開分割
 - **一鍵安裝就能追 C 與 Python**：
   - `install.sh` 會裝 Python 的 LSP（有 npm 就裝 pyright，沒有就用 pipx 裝自帶 Node 的 basedpyright），
     結束前確認 callchain 找得到 server。裝過了再跑一次就是更新。
@@ -56,6 +69,9 @@
 
 ### 修正
 
+- keyhint：停頓後按了提示裡沒有的鍵（例如你自己綁的 `gz`），以前一律當內建鍵送出去；
+  現在整串有人綁就照綁的做。指令面板（`<leader>?`）以前只在第一次打開時算一次哪些項目能用，
+  現在每次打開都依目前的 buffer 重算；從面板執行跳轉後不會停在插入模式。
 - `install.sh` 以 root 執行時（容器、雲端 VM）從來沒裝成任何 apt 套件：`$SUDO` 是空的，
   `DEBIAN_FRONTEND=...` 被當成指令名稱，錯誤又被吞掉。現在裝失敗會警告。
 - `install.sh` 在沒有 curl 的最小系統（容器、新開的 VM）上第一步就失敗：下載 Neovim 要 curl，但 curl 排在後面才裝。

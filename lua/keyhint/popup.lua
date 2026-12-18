@@ -218,9 +218,17 @@ function M.run(tokens, cfg)
       M.close()
       M.execute(act.entry, count)
       return act
-    else -- fallthrough：沒登錄過的鍵，原樣送回去讓 vim 自己處理
+    else -- fallthrough：沒登錄過的鍵
       M.close()
-      feed_raw(count .. registry.resolve_seq(tokens) .. (act.ch or ""), "n")
+      local seq = registry.resolve_seq(tokens) .. (act.ch or "")
+      -- 整串剛好是某個鍵位（例如你自己綁的 gd）：做那個鍵位做的事，不是內建的
+      local m = act.ch and vim.fn.maparg(seq, "n", false, true)
+      if type(m) == "table" and m.lhs and (m.callback or (m.rhs and m.rhs ~= "")) then
+        M.execute_keys(seq, count)
+        return act
+      end
+      -- 否則原樣送回去讓 vim 自己處理
+      feed_raw(count .. seq, "n")
       return act
     end
   end

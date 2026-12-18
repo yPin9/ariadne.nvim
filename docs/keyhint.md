@@ -167,11 +167,15 @@ require("keyhint").setup({
 
 - **打字快 → 不出現**：前綴鍵是一般 mapping，vim 會優先匹配更長的鍵位；只有你停頓超過
   `timeoutlen` 才輪到 keyhint。
-- **按錯 → 不吃掉你的按鍵**：沒登錄過的鍵會連同前綴一起用 noremap 送回去，
-  所以 `gg`、`zz`、`]]` 這些內建照常運作。
+- **按錯 → 不吃掉你的按鍵**：沒登錄過的鍵會連同前綴一起送回去：整串有人綁（例如你自己的 `gz`）
+  就照綁的做，沒有就用 noremap 送，所以 `gg`、`zz`、`]]` 這些內建照常運作。
 - **不搶你的鍵**：已經有 mapping 的 lhs 一律跳過，只把沒人用的綁上去。
 - **執行時尊重既有 mapping**：`keys` 類型的項目會先查 `maparg`，有人綁過就呼叫那個
   mapping（例如你的 LSP `gd`），沒有才當內建鍵送出去。
+- **LSP 跳轉鍵只在按得到時出現**：`gd`、`gy`、`<leader>vd` 這些由 `ariadne.navigation` 在 LSP
+  掛上時綁（`:help ariadne-navigation`），提示也從同一份定義產生；目前的 buffer 沒有 LSP、
+  server 不支援、或鍵被你拿走了，`g` 的提示、`g?`、`<leader>?` 都不會列。
+  `gr` 在有 LSP 時是群組（`grr` / `gri` / `grn` / `gra`），沒有 LSP 時照內建的 `gr{字}` 送出去。
 
 ## API
 

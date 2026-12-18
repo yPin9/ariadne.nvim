@@ -35,6 +35,19 @@ local function mapped(lhs)
   return function() return vim.fn.maparg(lhs, "n") ~= "" end
 end
 
+--- 這個 buffer 有 LSP 支援 method，而且 lhs 還按得到（沒被拿走）才顯示
+local function lsp(method, lhs)
+  return function()
+    return #vim.lsp.get_clients({ bufnr = 0, method = method }) > 0 and vim.fn.maparg(lhs, "n") ~= ""
+  end
+end
+
+--- gr 前綴：有 LSP 才是群組；沒有 LSP 時 gr{字} 是內建的虛擬取代，讓它照原樣送出去。
+--- 你自己把 gr 綁成別的東西也不當群組（grr 那些本來就按不到了）
+local function lsp_group()
+  return #vim.lsp.get_clients({ bufnr = 0 }) > 0 and vim.fn.maparg("gr", "n") == ""
+end
+
 M.spec = {
   ---------------------------------------------------------------- <leader> 群組
 
@@ -163,19 +176,21 @@ M.spec = {
 
   { lhs = "g?", desc = "這個視窗現在能按什麼",
     fn = function() require("keyhint.help").open() end },
-  -- 這幾個不是 nvim 內建，是你的 config（或 LSP 設定）綁的；沒綁就不顯示，免得提示騙人
+  -- gd / gD / gy / grr / gri（與 K、<leader>vd、<leader>sd）由 ariadne.navigation 在 LSP 掛上時綁，
+  -- 提示也從那裡來（:help ariadne-navigation）。下面兩條是沒用 ariadne.setup、自己在 config 綁的情況；
+  -- 沒綁就不顯示，免得提示騙人
   { lhs = "gd", desc = "跳到定義", keys = "gd", cond = mapped("gd") },
   { lhs = "gD", desc = "跳到宣告", keys = "gD", cond = mapped("gD") },
-  { lhs = "gr", desc = "所有 reference", keys = "gr", cond = mapped("gr") },
   { lhs = "gi", desc = "跳到實作", keys = "gi", cond = mapped("gi") },
 
-  -- nvim 0.11+ 內建的 LSP 鍵位（不用自己綁就有）
-  { lhs = "grr", desc = "所有 reference（內建 LSP）", keys = "grr" },
-  { lhs = "gri", desc = "跳到實作（內建 LSP）", keys = "gri" },
-  { lhs = "grt", desc = "跳到型別定義（內建 LSP）", keys = "grt" },
-  { lhs = "grn", desc = "重新命名符號（內建 LSP）", keys = "grn" },
-  { lhs = "gra", desc = "code action（內建 LSP）", keys = "gra" },
-  { lhs = "gO", desc = "這個檔的符號大綱（內建 LSP）", keys = "gO" },
+  -- nvim 0.11+ 內建的 LSP 鍵位（不用自己綁就有）：這個 buffer 的 server 支援才顯示
+  { lhs = "gr", group = true, desc = "LSP：引用 / 實作 / 改名 / code action", cond = lsp_group },
+  { lhs = "grr", desc = "所有引用（內建 LSP）", keys = "grr", cond = lsp("textDocument/references", "grr") },
+  { lhs = "gri", desc = "跳到實作（內建 LSP）", keys = "gri", cond = lsp("textDocument/implementation", "gri") },
+  { lhs = "grt", desc = "跳到型別定義（內建 LSP）", keys = "grt", cond = lsp("textDocument/typeDefinition", "grt") },
+  { lhs = "grn", desc = "重新命名符號（內建 LSP）", keys = "grn", cond = lsp("textDocument/rename", "grn") },
+  { lhs = "gra", desc = "code action（內建 LSP）", keys = "gra", cond = lsp("textDocument/codeAction", "gra") },
+  { lhs = "gO", desc = "這個檔的符號大綱（內建 LSP）", keys = "gO", cond = lsp("textDocument/documentSymbol", "gO") },
   { lhs = "gcc", desc = "註解 / 取消註解這一行", keys = "gcc" },
   { lhs = "gx", desc = "用外部程式打開游標下的網址", keys = "gx" },
   { lhs = "gg", desc = "跳到檔頭", keys = "gg" },
@@ -223,7 +238,8 @@ M.hints = {
     { keys = "Ctrl-e / Ctrl-y", desc = "捲一行（游標不動）" },
   } },
   { group = "跳轉與回溯", items = {
-    { keys = "Ctrl-o / Ctrl-i", desc = "jumplist 往回 / 往前（跨檔案，最重要的兩個鍵）" },
+    { keys = "Ctrl-o / Ctrl-i", desc = "jumplist 往回 / 往前（跨檔案，最重要的兩個鍵；gd 之後按 Ctrl-o 回來）" },
+    { keys = "Ctrl-w h/j/k/l", desc = "切到左 / 下 / 上 / 右邊的視窗（<leader>vd 開的分割也是）" },
     { keys = "``", desc = "跳回上一個位置" },
     { keys = "`.", desc = "跳到最後一次編輯處" },
     { keys = "Ctrl-^", desc = "在目前與上一個 buffer 之間切換" },

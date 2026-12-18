@@ -108,6 +108,9 @@ function M.setup(opts)
 
   registry.reset()
   if M.config.builtin then registry.add(defaults.spec) end
+  -- ariadne.navigation 在 LSP 掛上時綁的 gd / grr / <leader>vd …：從同一份定義長出提示
+  local nav = package.loaded["ariadne.navigation"]
+  if M.config.builtin and nav and nav.configured then nav.register(registry) end
   if M.config.spec then registry.add(M.config.spec) end
 
   if M.config.timeoutlen then
