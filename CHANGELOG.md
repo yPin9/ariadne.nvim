@@ -56,6 +56,8 @@
 
 ### 修正
 
+- `install.sh` 以 root 執行時（容器、雲端 VM）從來沒裝成任何 apt 套件：`$SUDO` 是空的，
+  `DEBIAN_FRONTEND=...` 被當成指令名稱，錯誤又被吞掉。現在裝失敗會警告。
 - `install.sh` 在沒有 curl 的最小系統（容器、新開的 VM）上第一步就失敗：下載 Neovim 要 curl，但 curl 排在後面才裝。
 - **hexpeek 第二次 patch 會蓋掉原檔的備份**：既有的 `.bak` 不再覆蓋。
 - **兩個 nvim 同時開時，readtrail 的記號會互相蓋掉**：存檔前先合併磁碟上的改動。

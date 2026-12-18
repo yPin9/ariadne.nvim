@@ -78,7 +78,7 @@ pkg_install() {
   if command -v apt-get >/dev/null 2>&1; then
     info "apt install ${pkgs[*]}"
     [ -n "$APT_UPDATED" ] || { $SUDO apt-get update -qq; APT_UPDATED=1; }
-    $SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y "${pkgs[@]}"
+    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "${pkgs[@]}"
   elif command -v dnf >/dev/null 2>&1; then
     pkgs=("${pkgs[@]/#clangd/clang-tools-extra}")
     info "dnf install ${pkgs[*]}"
@@ -101,7 +101,7 @@ install_deps() {
   command -v objdump >/dev/null || missing+=(binutils)
   command -v clangd >/dev/null  || missing+=(clangd)
   [ ${#missing[@]} -eq 0 ] && { info "相依套件都在"; return; }
-  pkg_install "${missing[@]}" || true
+  pkg_install "${missing[@]}" || warn "有套件沒裝成：${missing[*]}（後面用到的步驟可能會失敗）"
 }
 
 have_python_lsp() {
